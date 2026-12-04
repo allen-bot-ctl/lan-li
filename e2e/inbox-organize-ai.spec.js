@@ -188,7 +188,23 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(page.locator('#toast-title')).toHaveText('已恢复默认');
     await expect(prompt).toHaveValue(DEFAULT_PROMPT);
     await closeToast();
-    await page.locator('#settings-organize-title').scrollIntoViewIfNeeded();
+    const organizeCard = page.locator('#settings-page-tags section[aria-labelledby="settings-organize-title"]');
+    await organizeCard.evaluate((el) => {
+      const scroller = el.closest('.settings-scroll') || el.closest('.settings-content');
+      if (!scroller) {
+        el.scrollIntoView({ block: 'end' });
+        return;
+      }
+      const top = el.offsetTop;
+      const bottom = top + el.offsetHeight;
+      const view = scroller.clientHeight;
+      scroller.scrollTop = bottom <= view ? 0 : Math.max(0, bottom - view + 8);
+    });
+    await expect(page.locator('#settings-organize-title')).toBeInViewport();
+    await expect(page.locator('#inbox-organize-prompt-save')).toBeInViewport();
+    await expect(page.locator('#inbox-organize-prompt-reset')).toBeInViewport();
+    await expect(page.locator('#inbox-organize-prompt-ai')).toBeInViewport();
+    await expect(page.locator('#inbox-organize-prompt-hint')).toBeInViewport();
     await shot('96-settings-prompt', page.locator('#settings-view'));
 
     // 配置 Key 后「AI 改提示词」可用，使用新版只写收纳文件
