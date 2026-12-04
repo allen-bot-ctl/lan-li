@@ -188,24 +188,18 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(page.locator('#toast-title')).toHaveText('已恢复默认');
     await expect(prompt).toHaveValue(DEFAULT_PROMPT);
     await closeToast();
-    const organizeCard = page.locator('#settings-page-tags section[aria-labelledby="settings-organize-title"]');
-    await organizeCard.evaluate((el) => {
-      const scroller = el.closest('.settings-scroll') || el.closest('.settings-content');
-      if (!scroller) {
-        el.scrollIntoView({ block: 'end' });
-        return;
-      }
-      const top = el.offsetTop;
-      const bottom = top + el.offsetHeight;
-      const view = scroller.clientHeight;
-      scroller.scrollTop = bottom <= view ? 0 : Math.max(0, bottom - view + 8);
-    });
+    await page.locator('.settings-scroll').evaluate((el) => { el.scrollTop = 0; });
+    await expect(page.locator('#settings-inbox-calendar-title')).toBeInViewport();
+    await expect(page.locator('#settings-tags-title')).toBeInViewport();
     await expect(page.locator('#settings-organize-title')).toBeInViewport();
     await expect(page.locator('#inbox-organize-prompt-save')).toBeInViewport();
     await expect(page.locator('#inbox-organize-prompt-reset')).toBeInViewport();
     await expect(page.locator('#inbox-organize-prompt-ai')).toBeInViewport();
     await expect(page.locator('#inbox-organize-prompt-hint')).toBeInViewport();
-    await shot('96-settings-prompt', page.locator('#settings-view'));
+    expect(await page.locator('#inbox-organize-prompt').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const settingsBox = await page.evaluate(() => ({ width: window.innerWidth, height: window.outerHeight || window.innerHeight }));
+    expect(settingsBox.width).toBe(580);
+    await shot('96-settings-prompt');
 
     // 配置 Key 后「AI 改提示词」可用，使用新版只写收纳文件
     expect((await hook('readerSaveConfig', {
@@ -285,6 +279,18 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(previewRows.nth(0).locator('input')).toBeChecked();
     await expect(previewRows.nth(1).locator('input')).toBeChecked();
     await expect(previewRows.nth(2).locator('input')).toBeChecked();
+    const acceptBtn = page.locator('#inbox-ai-preview-accept');
+    await expect(acceptBtn).toBeEnabled();
+    const acceptTone = await acceptBtn.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, color: s.color };
+    });
+    expect(acceptTone.color.replace(/\s/g, '')).toMatch(/^rgb\(255,255,255\)$|^oklab/);
+    const [r, g, b] = (acceptTone.bg.match(/\d+/g) || []).map(Number);
+    expect(r).toBeGreaterThan(200);
+    expect(g).toBeGreaterThan(80);
+    expect(g).toBeLessThan(180);
+    expect(b).toBeLessThan(80);
     await shot('96-preview');
 
     // 取消第三项后采纳：只写第一项
