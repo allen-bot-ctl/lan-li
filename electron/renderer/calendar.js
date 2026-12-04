@@ -1411,8 +1411,10 @@ const inboxFilter = { query: '', type: 'all', tags: [], day: null, range: null }
 let inboxPickStart = null; // 0.1.46 区间选择：已点的起点
 const inboxCustom = document.getElementById('inbox-custom');
 let inboxTagCounts = [];
-let inboxUndoId = null;
+let inboxUndoIds = [];
 let inboxUndoTimer = null;
+const inboxSelected = new Set();
+let inboxOrganizeBusy = false;
 var inboxDaySet = new Set(); // var：月历 renderCells 可能先于这里执行
 var inboxDayCounts = {}; // 0.1.55：每天收纳条数
 var inboxOpenedFromDay = false; // 0.1.55：由日历日期打开收纳，返回时清掉日期筛选
@@ -1462,9 +1464,15 @@ function renderInboxTags() {
   // 当前范围没有的已选标签仍显示，用户可直接取消，切换范围不丢条件。
 }
 
+function clearOrganizeOnFilterChange() {
+  if (!isOrganizeMode()) return;
+  inboxSelected.clear();
+}
+
 function toggleInboxTag(tag) {
   const i = inboxFilter.tags.indexOf(tag);
   if (i >= 0) inboxFilter.tags.splice(i, 1); else inboxFilter.tags.push(tag);
+  clearOrganizeOnFilterChange();
   renderInbox();
 }
 
@@ -1476,6 +1484,7 @@ function setInboxType(type) {
     b.setAttribute('aria-checked', on ? 'true' : 'false');
   }
   closeTagPop();
+  clearOrganizeOnFilterChange();
   renderInbox();
 }
 
@@ -1488,6 +1497,7 @@ function setInboxRange(r) {
   inboxFilter.day = null;
   inboxFilter.range = r || null;
   inboxPickStart = null;
+  clearOrganizeOnFilterChange();
   renderMiniCal();
   renderInbox();
 }
@@ -1600,7 +1610,24 @@ function buildInboxRow(m) {
   row.addEventListener('mouseenter', measureActs);
   row.addEventListener('focusin', measureActs);
   if (m.missing) requestAnimationFrame(measureActs);
-  row.addEventListener('click', () => openInboxRow(m));
+  if (isOrganizeMode()) {
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'inbox-row-check';
+    check.checked = inboxSelected.has(m.id);
+    check.setAttribute('aria-label', '选择这条收纳');
+    check.addEventListener('click', (e) => e.stopPropagation());
+    check.addEventListener('change', (e) => {
+      e.stopPropagation();
+      setOrganizeSelected(m.id, check.checked);
+    });
+    row.prepend(check);
+    if (inboxSelected.has(m.id)) row.classList.add('is-selected');
+  }
+  row.addEventListener('click', (e) => {
+    if (e.target.closest('input,button,a')) return;
+    openInboxRow(m);
+  });
   row.addEventListener('contextmenu', (e) => { e.preventDefault(); api.inboxContextMenu(m.id); });
   return row;
 }
@@ -1626,6 +1653,7 @@ function renderInbox(entries) {
     for (const m of g.entries) inboxList.appendChild(buildInboxRow(m));
   }
   if (!inboxMiniCal.hidden) renderMiniCal();
+  syncOrganizeBar();
 }
 
 const inboxArchivePending = new Set();
@@ -1642,23 +1670,48 @@ async function setInboxArchived(id, archived) {
   finally { inboxArchivePending.delete(id); }
 }
 
-function deleteInboxEntry(id) {
-  if (inboxUndoId && inboxUndoId !== id) inboxUndoId = null;
-  api.removeInboxEntry(id).then(() => {
-    inboxEntries = inboxEntries.filter((m) => m.id !== id);
+function showInboxUndo(ids) {
+  inboxUndoIds = ids.slice();
+  inboxUndo.hidden = false;
+  if (inboxUndoTimer) clearTimeout(inboxUndoTimer);
+  inboxUndoTimer = setTimeout(() => { inboxUndo.hidden = true; inboxUndoIds = []; }, 5000);
+}
+
+function deleteInboxEntries(ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return Promise.resolve();
+  inboxUndoIds = [];
+  return Promise.all(unique.map(async (id) => {
+    try {
+      const result = await api.removeInboxEntry(id);
+      return { id, ok: result !== false };
+    } catch {
+      return { id, ok: false };
+    }
+  })).then((results) => {
+    const okIds = results.filter((r) => r.ok).map((r) => r.id);
+    const failed = results.length - okIds.length;
+    const gone = new Set(okIds);
+    inboxEntries = inboxEntries.filter((m) => !gone.has(m.id));
+    okIds.forEach((id) => inboxSelected.delete(id));
     renderInbox();
-    inboxUndoId = id;
-    inboxUndo.hidden = false;
-    if (inboxUndoTimer) clearTimeout(inboxUndoTimer);
-    inboxUndoTimer = setTimeout(() => { inboxUndo.hidden = true; inboxUndoId = null; }, 5000);
-  }).catch(() => {});
+    if (failed) {
+      showToast({ type: 'warning', title: `${okIds.length} 项已完成，${failed} 项失败，请重试` });
+      return;
+    }
+    if (okIds.length) showInboxUndo(okIds);
+  });
+}
+
+function deleteInboxEntry(id) {
+  return deleteInboxEntries([id]);
 }
 
 document.getElementById('inbox-undo-btn').addEventListener('click', () => {
-  const id = inboxUndoId;
-  inboxUndo.hidden = true; inboxUndoId = null;
+  const ids = inboxUndoIds.slice();
+  inboxUndo.hidden = true; inboxUndoIds = [];
   if (inboxUndoTimer) { clearTimeout(inboxUndoTimer); inboxUndoTimer = null; }
-  if (id) api.undoRemoveInboxEntry(id).then(() => refreshInbox()).catch(() => {});
+  if (ids.length) Promise.all(ids.map((id) => api.undoRemoveInboxEntry(id))).then(() => refreshInbox()).catch(() => {});
 });
 
 let inboxTagLib = [];
@@ -1674,7 +1727,7 @@ function loadTagPopLibrary(session) {
   }).catch(() => {});
 }
 function openTagPop(m, anchor) {
-  const session = { id: m.id, tags: [...(m.tags || [])], busy: false, libraryRequest: 0 };
+  const session = { mode: 'item', id: m.id, tags: [...(m.tags || [])], busy: false, libraryRequest: 0 };
   inboxTagSession = session;
   inboxTagErr.textContent = '';
   inboxTagInput.value = '';
@@ -1716,7 +1769,7 @@ function renderTagSuggest(focusTag = document.activeElement?.dataset?.tag) {
     b.title = '#' + name;
     b.textContent = '#' + name;
     b.setAttribute('aria-pressed', String(selected));
-    b.disabled = session.busy || (!selected && session.tags.length >= IQ.MAX_TAGS);
+    b.disabled = session.busy || (session.mode !== 'batch' && !selected && session.tags.length >= IQ.MAX_TAGS);
     b.addEventListener('click', (e) => { e.stopPropagation(); changeItemTag(name, selected); });
     return b;
   }));
@@ -1728,6 +1781,10 @@ inboxTagInput.addEventListener('input', () => { renderTagSuggest(); positionTagP
 async function changeItemTag(tag, remove = false, fromInput = false) {
   const session = inboxTagSession;
   if (!session || session.busy) return;
+  if (session.mode === 'batch') {
+    if (remove) return;
+    return applyOrganizeTag(tag, fromInput);
+  }
   const focusTag = document.activeElement?.dataset?.tag;
   const inputFocused = document.activeElement === inboxTagInput;
   session.busy = true;
@@ -1769,7 +1826,7 @@ inboxTagInput.addEventListener('keydown', (e) => {
   submitTag();
 });
 
-inboxSearch.addEventListener('input', () => { inboxFilter.query = inboxSearch.value; renderInbox(); });
+inboxSearch.addEventListener('input', () => { inboxFilter.query = inboxSearch.value; clearOrganizeOnFilterChange(); renderInbox(); });
 inboxSearch.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inboxSearch.value = ''; inboxFilter.query = ''; renderInbox(); }
 });
@@ -2239,6 +2296,161 @@ function refreshInbox() {
   return api.listInbox().then(redraw).catch(() => redraw([]));
 }
 
+function isOrganizeMode() {
+  return inboxView.dataset.mode === 'organize';
+}
+
+function shownInboxIds() {
+  return IQ.filterEntries(inboxEntries, inboxFilter).map((m) => m.id);
+}
+
+function selectedInShown() {
+  return IQ.visibleSelectedIds([...inboxSelected], shownInboxIds());
+}
+
+function setOrganizeSelected(id, on) {
+  if (on) inboxSelected.add(id); else inboxSelected.delete(id);
+  const row = findInboxRow(id);
+  if (row) {
+    row.classList.toggle('is-selected', inboxSelected.has(id));
+    const check = row.querySelector('.inbox-row-check');
+    if (check) check.checked = inboxSelected.has(id);
+  }
+  syncOrganizeBar();
+}
+
+function syncOrganizeBar() {
+  const bar = document.getElementById('inbox-organize-bar');
+  if (!bar) return;
+  if (!isOrganizeMode()) {
+    bar.hidden = true;
+    inboxList.classList.remove('has-organize-bar');
+    return;
+  }
+  const visible = new Set(shownInboxIds());
+  for (const id of [...inboxSelected]) {
+    if (!visible.has(id)) inboxSelected.delete(id);
+  }
+  const ids = [...inboxSelected];
+  bar.hidden = ids.length === 0;
+  document.getElementById('inbox-organize-picked').textContent = `已选 ${ids.length} 项`;
+  document.getElementById('inbox-organize-archive').textContent = inboxFilter.type === 'archived' ? '恢复' : '归档';
+  inboxList.classList.toggle('has-organize-bar', !bar.hidden);
+}
+
+function clearOrganizeSelection() {
+  inboxSelected.clear();
+  syncOrganizeBar();
+}
+
+function openOrganizeView() {
+  if (inboxView.hidden || !inboxDetail.hidden) return;
+  closeCompose(true);
+  closeTagPop();
+  closeInboxRangePop(false);
+  inboxMoreMenu.hidden = true;
+  inboxView.dataset.mode = 'organize';
+  inboxTitle.textContent = '整理';
+  inboxBack.textContent = '‹ 返回';
+  inboxBack.setAttribute('aria-label', '返回收纳');
+  clearOrganizeSelection();
+  renderInbox();
+}
+
+function exitOrganizeView() {
+  if (!isOrganizeMode()) return;
+  closeTagPop();
+  clearOrganizeSelection();
+  delete inboxView.dataset.mode;
+  inboxTitle.textContent = '收纳';
+  inboxBack.textContent = '‹ 返回';
+  inboxBack.removeAttribute('aria-label');
+  renderInbox();
+}
+
+async function archiveSelectedInbox() {
+  const ids = selectedInShown();
+  if (!ids.length || inboxOrganizeBusy) return;
+  const archived = inboxFilter.type !== 'archived';
+  inboxOrganizeBusy = true;
+  try {
+    const results = await Promise.all(ids.map(async (id) => {
+      try { return { id, result: await api.setInboxArchived(id, archived) }; }
+      catch { return { id, result: { ok: false } }; }
+    }));
+    const okIds = results.filter((r) => r.result?.ok).map((r) => r.id);
+    const failed = results.length - okIds.length;
+    okIds.forEach((id) => inboxSelected.delete(id));
+    await refreshInbox();
+    if (failed) showToast({ type: 'warning', title: `${okIds.length} 项已完成，${failed} 项失败，请重试` });
+    else showToast({ type: 'success', title: archived ? (okIds.length === 1 ? '已归档' : `已归档 ${okIds.length} 项`) : (okIds.length === 1 ? '已恢复收纳' : `已恢复 ${okIds.length} 项`) });
+  } catch (error) {
+    showToast({ type: 'warning', title: error.message || '操作失败，请重试' });
+  } finally {
+    inboxOrganizeBusy = false;
+  }
+}
+
+async function applyOrganizeTag(tag, fromInput = false) {
+  const session = inboxTagSession;
+  if (!session || session.mode !== 'batch' || session.busy) return;
+  const entries = IQ.filterEntries(inboxEntries, inboxFilter).filter((m) => session.ids.includes(m.id));
+  let classified;
+  try { classified = IQ.classifyBatchAddTag(entries, tag); }
+  catch (error) { inboxTagErr.textContent = error.message || '标签无效'; return; }
+  session.busy = true;
+  inboxTagInput.readOnly = true;
+  renderTagSuggest();
+  let failed = 0;
+  for (const entry of classified.add) {
+    try {
+      const result = await api.addInboxTag(entry.id, classified.tag);
+      if (!result?.ok) failed += 1;
+    } catch { failed += 1; }
+  }
+  if (inboxTagSession !== session) return;
+  session.busy = false;
+  inboxTagInput.readOnly = false;
+  if (fromInput) inboxTagInput.value = '';
+  await refreshInbox();
+  if (inboxTagSession !== session) return;
+  const added = Math.max(0, classified.add.length - failed);
+  if (failed) {
+    showToast({ type: 'warning', title: `${added} 项已完成，${failed} 项失败，请重试` });
+  } else {
+    showToast({
+      type: 'success',
+      title: IQ.formatBatchAddTagMessage({
+        tag: classified.tag,
+        addedCount: added,
+        skippedExistingCount: classified.skippedExisting.length,
+        skippedFullCount: classified.skippedFull.length
+      }) || '已添加标签'
+    });
+  }
+  inboxTagErr.textContent = failed ? '部分条目添加失败' : '';
+  loadTagPopLibrary(session);
+  renderTagSuggest();
+  if (fromInput) inboxTagInput.focus({ preventScroll: true });
+  positionTagPop();
+}
+
+function openOrganizeTagPop(anchor) {
+  const ids = selectedInShown();
+  if (!ids.length) return;
+  const session = { mode: 'batch', ids, tags: [], busy: false, libraryRequest: 0 };
+  inboxTagSession = session;
+  inboxTagErr.textContent = '';
+  inboxTagInput.value = '';
+  inboxTagInput.readOnly = false;
+  inboxTagAnchor = anchor.getBoundingClientRect();
+  inboxTagPop.hidden = false;
+  renderTagSuggest();
+  positionTagPop();
+  loadTagPopLibrary(session);
+  inboxTagInput.focus();
+}
+
 function showInboxList() {
   inboxOpenGeneration += 1;
   closeInboxWriter();
@@ -2248,12 +2460,22 @@ function showInboxList() {
   inboxDetail.hidden = true;
   inboxDetailFrame.srcdoc = '';
   inboxDetailEdit.hidden = true;
-  delete inboxView.dataset.mode;
+  const stayOrganize = origin?.organize === true;
+  if (!stayOrganize) inboxSelected.clear();
   inboxList.hidden = false;
-  inboxTitle.textContent = '收纳';
-  inboxTitle.removeAttribute('title');
-  inboxBack.textContent = '‹ 返回';
-  inboxBack.removeAttribute('aria-label');
+  if (stayOrganize) {
+    inboxView.dataset.mode = 'organize';
+    inboxTitle.textContent = '整理';
+    inboxTitle.removeAttribute('title');
+    inboxBack.textContent = '‹ 返回';
+    inboxBack.setAttribute('aria-label', '返回收纳');
+  } else {
+    delete inboxView.dataset.mode;
+    inboxTitle.textContent = '收纳';
+    inboxTitle.removeAttribute('title');
+    inboxBack.textContent = '‹ 返回';
+    inboxBack.removeAttribute('aria-label');
+  }
   if (!origin) { refreshInbox(); return; }
   if (inboxListNeedsRender) renderInbox();
   // A list update can replace the row: restore by short-lived item ID, not by index.
@@ -2267,7 +2489,7 @@ function openInboxRow(m) {
   api.openInboxEntry(m.id).then((r) => {
     if (generation !== inboxOpenGeneration || inboxView.hidden || !inboxDetail.hidden) return;
     if (r && typeof r.html === 'string' && findInboxRow(m.id)) {
-      inboxListOrigin = { id: m.id, scrollTop: inboxList.scrollTop };
+      inboxListOrigin = { id: m.id, scrollTop: inboxList.scrollTop, organize: isOrganizeMode() };
       closeTagPop();
       closeInboxRangePop(false);
       inboxMoreMenu.hidden = true;
@@ -2313,7 +2535,9 @@ function closeInboxView() {
   inboxListOrigin = null;
   inboxDetailEdit.hidden = true;
   inboxView.hidden = true;
+  inboxSelected.clear();
   delete inboxView.dataset.mode;
+  inboxList.classList.remove('has-organize-bar');
   inboxDetail.hidden = true;
   inboxDetailFrame.srcdoc = '';
   closeTagPop();
@@ -2325,8 +2549,26 @@ function closeInboxView() {
 
 inboxBack.addEventListener('click', () => {
   if (!inboxDetail.hidden) { if (requestCloseInboxWriter()) showInboxList(); return; }
+  if (isOrganizeMode()) { exitOrganizeView(); return; }
   closeInboxView();
 });
+document.getElementById('inbox-organize-btn').addEventListener('click', openOrganizeView);
+document.getElementById('inbox-organize-all').addEventListener('click', () => {
+  shownInboxIds().forEach((id) => inboxSelected.add(id));
+  renderInbox();
+});
+document.getElementById('inbox-organize-invert').addEventListener('click', () => {
+  const next = IQ.invertVisibleIds([...inboxSelected], shownInboxIds());
+  inboxSelected.clear();
+  next.forEach((id) => inboxSelected.add(id));
+  renderInbox();
+});
+document.getElementById('inbox-organize-tag').addEventListener('click', (e) => {
+  e.stopPropagation();
+  openOrganizeTagPop(e.currentTarget);
+});
+document.getElementById('inbox-organize-archive').addEventListener('click', () => { archiveSelectedInbox(); });
+document.getElementById('inbox-organize-delete').addEventListener('click', () => { deleteInboxEntries(selectedInShown()); });
 inboxButton.addEventListener('click', () => {
   if (!inboxDateLinkEnabled && !appBody.hidden) return;
   if (inboxView.hidden) openInboxView(); else closeInboxView();
@@ -2551,6 +2793,7 @@ api.onInboxEscape(() => {
   if (!inboxTagPop.hidden) { closeTagPop(); return; }
   if (!inboxMoreMenu.hidden) { inboxMoreMenu.hidden = true; return; }
   if (inboxSearch.value) { inboxSearch.value = ''; inboxFilter.query = ''; renderInbox(); return; }
+  if (isOrganizeMode()) { exitOrganizeView(); return; }
   closeInboxView();
 });
 let inboxDateLinkPreferenceChanged = false;

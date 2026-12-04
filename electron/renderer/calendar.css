@@ -1674,9 +1674,24 @@ mark.inbox-hit{background:rgba(255,200,0,.45);color:inherit;border-radius:2px;}
 }
 
 /* Text detail owns the pane; hidden list tools cannot take focus or pointer input. */
-#inbox-view[data-mode="detail"] :is(#inbox-count, #inbox-compose-btn, #inbox-paste,
+#inbox-view[data-mode="detail"] :is(#inbox-count, #inbox-organize-btn, #inbox-compose-btn, #inbox-paste,
   #inbox-compose, #inbox-toolbar, #inbox-tagrow, #inbox-tag-confirm, #inbox-minical,
-  #inbox-empty, #inbox-noresult, #inbox-undo, #inbox-tagpop) { display: none !important; }
+  #inbox-empty, #inbox-noresult, #inbox-undo, #inbox-tagpop, #inbox-organize-bar) { display: none !important; }
+#inbox-view[data-mode="organize"] :is(#inbox-organize-btn, #inbox-compose-btn, #inbox-paste, #inbox-compose) { display: none !important; }
+#inbox-view[data-mode="organize"] .inbox-list.has-organize-bar { padding-bottom: 68px; }
+#inbox-view[data-mode="organize"] .inbox-row-time{flex:0 0 auto;min-width:4.5em;text-align:right;white-space:nowrap;}
+#inbox-view[data-mode="organize"] .inbox-row-body{min-width:0;}
+.inbox-row-check{flex:0 0 16px;width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer;}
+.inbox-row.is-selected{background:color-mix(in srgb, var(--accent) 16%, transparent);}
+.inbox-row.is-selected:hover{background:color-mix(in srgb, var(--accent) 22%, transparent);}
+.inbox-organize-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:25;display:flex;align-items:center;gap:6px;height:44px;padding:0 10px;border-radius:12px;background:var(--sheet-bg);border:1px solid var(--sheet-border);box-shadow:var(--sheet-shadow);color:var(--text);font-size:12px;white-space:nowrap;}
+.inbox-organize-bar[hidden]{display:none !important;}
+.inbox-organize-picked{flex:0 0 auto;font-weight:600;white-space:nowrap;margin-right:2px;}
+.inbox-organize-bar button{flex:0 0 auto;height:28px;padding:0 10px;border:0;border-radius:8px;background:var(--chip);color:var(--text);font-size:12px;cursor:pointer;}
+.inbox-organize-bar button:hover{background:var(--chip-hover);}
+.inbox-organize-spacer{flex:1 1 auto;min-width:8px;}
+.inbox-organize-bar .inbox-organize-delete{color:var(--red);background:color-mix(in srgb, var(--red) 12%, transparent);}
+.inbox-organize-bar .inbox-organize-delete:hover{background:color-mix(in srgb, var(--red) 20%, transparent);}
 #inbox-view[data-mode="detail"] .inbox-head { gap: 10px; padding: 0 12px; }
 #inbox-view[data-mode="detail"] .inbox-back {
   height: 26px; line-height: 26px; padding: 0 9px; border-radius: 7px;

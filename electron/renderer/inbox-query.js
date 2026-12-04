@@ -177,8 +177,54 @@
     return p.length === 3 ? `${Number(p[1])}月${Number(p[2])}日` : '';
   }
 
+  function hasTagName(tags, tag) {
+    const n = normalizeTag(tag).toLowerCase();
+    if (!n) return false;
+    return (tags || []).some((item) => normalizeTag(item).toLowerCase() === n);
+  }
+
+  function visibleSelectedIds(selectedIds, visibleIds) {
+    const allow = new Set(visibleIds || []);
+    return (selectedIds || []).filter((id) => allow.has(id));
+  }
+
+  function invertVisibleIds(selectedIds, visibleIds) {
+    const selected = new Set(selectedIds || []);
+    return (visibleIds || []).filter((id) => !selected.has(id));
+  }
+
+  // 批量加一个标签：已有则跳过，已满 5 个且没有该标签则不加。
+  function classifyBatchAddTag(entries, tag) {
+    const name = addTag([], tag)[0];
+    const add = [];
+    const skippedExisting = [];
+    const skippedFull = [];
+    for (const entry of entries || []) {
+      const tags = entry.tags || [];
+      if (hasTagName(tags, name)) skippedExisting.push(entry);
+      else if (tags.length >= MAX_TAGS) skippedFull.push(entry);
+      else add.push(entry);
+    }
+    return { tag: name, add, skippedExisting, skippedFull };
+  }
+
+  function formatBatchAddTagMessage(result) {
+    const added = result?.addedCount ?? result?.add?.length ?? 0;
+    const skippedExisting = result?.skippedExistingCount ?? result?.skippedExisting?.length ?? 0;
+    const skippedFull = result?.skippedFullCount ?? result?.skippedFull?.length ?? 0;
+    const tag = result?.tag || '';
+    const reasons = [];
+    if (skippedExisting) reasons.push(`${skippedExisting} 项已有该标签，已跳过`);
+    if (skippedFull) reasons.push(`${skippedFull} 项已满 ${MAX_TAGS} 个标签，未添加`);
+    const reason = reasons.join('；');
+    if (added && reason) return `已为 ${added} 项添加「${tag}」，${reason}`;
+    if (added) return `已为 ${added} 项添加「${tag}」`;
+    return reason;
+  }
+
   return {
     MAX_TAGS, MAX_TAG_LEN, TYPES, normalizeTag, addTag, cleanTags, entryMs, entryDayKey, dayKeyOf,
-    matchesQuery, scopeEntries, filterEntries, dateGroupLabel, groupByDate, startOfWeek, tagCounts, highlightParts, dayChipLabel, inRange, makeRange, presetRange, rangeChipLabel
+    matchesQuery, scopeEntries, filterEntries, dateGroupLabel, groupByDate, startOfWeek, tagCounts, highlightParts, dayChipLabel, inRange, makeRange, presetRange, rangeChipLabel,
+    hasTagName, visibleSelectedIds, invertVisibleIds, classifyBatchAddTag, formatBatchAddTagMessage
   };
 }));

@@ -133,7 +133,7 @@ test('actual renderer keeps scope filters, removable selected tags and scope dat
     inboxList: el('inbox-list'), inboxEmpty: el('inbox-empty'), inboxNoResult: el('inbox-noresult'),
     inboxMiniCal: el('inbox-minical'), inboxMiniTitle: el('inbox-minical-title'), inboxMiniGrid: el('inbox-minical-grid'),
     inboxDaySet: new Set(['2020-2-4']), miniMonth: { y: 2020, m: 1 }, inboxPickStart: null,
-    api: { inboxTagMenu() {} }, closeTagPop() {}, syncInboxPresets() {}, updateInboxRangeChip() {},
+    api: { inboxTagMenu() {} }, closeTagPop() {}, syncInboxPresets() {}, updateInboxRangeChip() {}, syncOrganizeBar() {}, isOrganizeMode() { return false; }, inboxSelected: new Set(),
     setInboxDay(day) { filter.day = day; filter.range = null; },
     buildInboxRow(m) { const row = document.createElement('div'); row.dataset.id = m.id; return row; },
     inboxFilterActive: () => Boolean(filter.query || !['all', 'archived'].includes(filter.type) || filter.tags.length || filter.range)
