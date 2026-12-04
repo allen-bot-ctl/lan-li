@@ -1156,7 +1156,10 @@ function selectSettingsTab(tab) {
   settingsPageUi.hidden = tab !== 'ui';
   settingsPageUpdate.hidden = tab !== 'update';
   settingsPageTags.hidden = tab !== 'tags';
-  if (tab === 'tags') renderTagManager();
+  if (tab === 'tags') {
+    renderTagManager();
+    if (typeof renderInboxOrganizeSettings === 'function') renderInboxOrganizeSettings();
+  }
   const readerPage = document.getElementById('settings-page-reader');
   if (readerPage) readerPage.hidden = tab !== 'reader';
   if (tab === 'reader' && typeof renderReaderSettings === 'function') renderReaderSettings();
@@ -1195,6 +1198,7 @@ function openSettingsView(tab = 'ui') {
 function closeSettingsView() {
   closeQuitConfirm();
   if (typeof window.closePromptAi === 'function') window.closePromptAi();
+  if (typeof window.closeInboxOrganizeAi === 'function') window.closeInboxOrganizeAi();
   if (settingsView.hidden) return;
   closeAllPickers();
   settingsTab = null;
@@ -2359,6 +2363,7 @@ function openOrganizeView() {
 
 function exitOrganizeView() {
   if (!isOrganizeMode()) return;
+  if (typeof window.closeInboxOrganizeAi === 'function') window.closeInboxOrganizeAi();
   closeTagPop();
   clearOrganizeSelection();
   delete inboxView.dataset.mode;
@@ -2537,6 +2542,7 @@ function closeInboxView() {
   inboxView.hidden = true;
   inboxSelected.clear();
   delete inboxView.dataset.mode;
+  if (typeof window.closeInboxOrganizeAi === 'function') window.closeInboxOrganizeAi();
   inboxList.classList.remove('has-organize-bar');
   inboxDetail.hidden = true;
   inboxDetailFrame.srcdoc = '';

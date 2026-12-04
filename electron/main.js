@@ -88,6 +88,7 @@ const { buildAtlas, createClockImageMaker, createCompactClockImageMaker } = requ
 const { createInboxController, frontAppName } = require('./inbox-main');
 const { createRegionController } = require('./region-capture');
 const { createReaderController } = require('./reader-main');
+const { createInboxOrganizeController } = require('./inbox-organize-main');
 const { normalizeAccelerator } = require('./region-helpers');
 const { readInboxDateLinkEnabled, writeInboxDateLinkEnabled } = require('./inbox-date-link');
 
@@ -128,6 +129,7 @@ let region = null; // 0.1.50 框选收纳
 let inboxViewOpen = false;
 let reader = null; // 0.1.60 帮阅
 let readerViewOpen = false;
+let inboxOrganize = null; // 0.1.96 AI 整理标题
 let trayMenuHold = false;
 let e2eTrayMenu = null;
 let e2eQuitCalls = 0;
@@ -792,6 +794,10 @@ function setSubPage(open) {
     pinBeforeSub = pinned;
     pinned = true;
     cancelClose();
+    // 进入子页面时如果窗口还是隐藏的，先显示再保持钉住，避免钉住后仍不可见。
+    if (calendarWindow && !calendarWindow.isDestroyed() && !calendarWindow.isVisible()) {
+      openCalendar({ activate: false });
+    }
   } else {
     pinned = pinBeforeSub;
   }
@@ -1187,6 +1193,10 @@ function registerE2eHooks() {
     windowCount() { return BrowserWindow.getAllWindows().length; },
     readerOpenCalls() { return reader.e2e.openCalls(); },
     readerSaveConfig(c) { return reader.keys.save(c); },
+    organizePrompt() { return inboxOrganize.prompts.get(); },
+    readerPrompt() { return reader.prompts.get(); },
+    organizePromptFile() { return inboxOrganize.e2e.promptFile; },
+    readerPromptFile() { return path.join(readerRoot(), 'reader-prompt.txt'); },
     readerRemoveKey() { return reader.keys.removeKey(); },
     readerSubmit(u) { return reader.submit(u); },
     inboxList() { return inbox.store.list(); },
@@ -1396,6 +1406,19 @@ function setupReader() {
   reader.register();
 }
 
+function setupInboxOrganize() {
+  const base = readerRoot();
+  inboxOrganize = createInboxOrganizeController({
+    ipcMain,
+    promptFile: path.join(base, 'inbox-organize-prompt.txt'),
+    getStore: () => inbox.store,
+    keys: reader.keys,
+    llmFetch: reader.llmFetch,
+    usage: reader.usage
+  });
+  inboxOrganize.register();
+}
+
 function openInboxPanel() {
   trayMenuHold = true;
   openCalendar();
@@ -1426,6 +1449,7 @@ async function bootstrap() {
   registerIpc();
   setupInbox();
   setupReader();
+  setupInboxOrganize();
   setupRegion();
   registerCaptureHotkey();
   createCalendarWindow();

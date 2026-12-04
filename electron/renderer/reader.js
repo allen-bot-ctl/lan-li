@@ -79,6 +79,8 @@
     $('reader-d-resum').disabled = !llmReady;
     for (const retryBtn of list.querySelectorAll('.reader-act-retry')) retryBtn.disabled = !llmReady;
     $('reader-prompt-ai').disabled = !llmReady;
+    const organizeAi = $('inbox-organize-prompt-ai');
+    if (organizeAi) organizeAi.disabled = !llmReady;
     $('reader-prompt-lock').hidden = llmReady;
     input.placeholder = llmReady ? PH : PH_OFF;
     nollm.hidden = llmReady;
@@ -705,6 +707,7 @@
   let aiNew = null;
   let aiBusy = false;
   let aiRid = 0;
+  let aiTarget = 'reader';
   function aiRender() {
     const has = aiNew != null;
     aiResult.hidden = !has;
@@ -722,9 +725,11 @@
     aiUse.disabled = aiBusy;
   }
   function aiError(text) { aiErr.textContent = text || ''; aiErr.hidden = !text; }
-  function openPromptAi() {
+  function openPromptAi(target) {
     if (!llmReady) return;
-    aiBase = promptEl.value;
+    aiTarget = target === 'organize' ? 'organize' : 'reader';
+    const src = aiTarget === 'organize' ? $('inbox-organize-prompt') : promptEl;
+    aiBase = src ? src.value : '';
     aiNew = null; aiBusy = false;
     aiInput.value = '';
     aiError('');
@@ -735,7 +740,10 @@
   }
   function closePromptAi() {
     if (aiOv.hidden) return;
-    if (aiBusy) api.cancelRewriteReaderPrompt(aiRid);
+    if (aiBusy) {
+      if (aiTarget === 'organize') api.cancelRewriteInboxOrganizePrompt(aiRid);
+      else api.cancelRewriteReaderPrompt(aiRid);
+    }
     aiRid += 1; aiBusy = false; aiNew = null;
     aiOv.hidden = true;
     api.setPromptAiOpen(false);
@@ -747,7 +755,8 @@
     aiBusy = true;
     aiError('');
     aiRender();
-    api.rewriteReaderPrompt({ rid, prompt: aiBase, request: aiInput.value }).then((r) => {
+    const rewrite = aiTarget === 'organize' ? api.rewriteInboxOrganizePrompt : api.rewriteReaderPrompt;
+    rewrite({ rid, prompt: aiBase, request: aiInput.value }).then((r) => {
       if (rid !== aiRid || aiOv.hidden) return;
       aiBusy = false;
       if (r && r.ok) { aiNew = r.prompt; aiError(''); }
@@ -760,9 +769,14 @@
   }
   function aiUseNew() {
     if (aiBusy || aiNew == null) return;
-    api.saveReaderPrompt(aiNew).then((r) => {
+    const save = aiTarget === 'organize' ? api.saveInboxOrganizePrompt : api.saveReaderPrompt;
+    save(aiNew).then((r) => {
       if (r && r.ok) {
-        promptMsg(''); promptEl.value = r.prompt; promptDirty = false;
+        if (aiTarget === 'organize') {
+          if (typeof window.onOrganizePromptSaved === 'function') window.onOrganizePromptSaved(r.prompt);
+        } else {
+          promptMsg(''); promptEl.value = r.prompt; promptDirty = false;
+        }
         closePromptAi();
         showToast({ type: 'success', title: '提示词已更新' });
       } else aiError((r && r.error) || '保存失败');
@@ -784,6 +798,8 @@
     if (e.key === 'Escape' && !aiOv.hidden) { e.preventDefault(); e.stopPropagation(); closePromptAi(); }
   }, true);
   window.closePromptAi = closePromptAi;
+  window.openPromptAi = openPromptAi;
+  window.isLlmReady = () => llmReady;
 
   window.openReaderView = openReaderView;
   window.closeReaderView = closeReaderView;

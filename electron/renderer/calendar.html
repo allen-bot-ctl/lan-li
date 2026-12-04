@@ -110,6 +110,59 @@
       </div>
     </div>
 
+    <div class="quit-overlay inbox-ai-overlay" id="inbox-ai-menu" hidden>
+      <div class="quit-card inbox-ai-card" role="dialog" aria-modal="true" aria-labelledby="inbox-ai-menu-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="inbox-ai-menu-title">AI 整理</div>
+          <button type="button" class="inbox-ai-x" id="inbox-ai-menu-close" aria-label="关闭">×</button>
+        </div>
+        <button type="button" class="inbox-ai-option" id="inbox-ai-titles">
+          <span class="inbox-ai-option-text">
+            <span class="inbox-ai-option-title">自动整理标题</span>
+            <span class="inbox-ai-option-desc">按设置中的提示词，给已选条目生成新标题</span>
+          </span>
+          <span class="inbox-ai-option-aside" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="inbox-ai-option is-disabled" id="inbox-ai-tags" disabled>
+          <span class="inbox-ai-option-text">
+            <span class="inbox-ai-option-title">自动打标签</span>
+            <span class="inbox-ai-option-desc">本版占位，暂不可用</span>
+          </span>
+          <span class="inbox-ai-option-aside">即将推出</span>
+        </button>
+        <div class="inbox-ai-loading" id="inbox-ai-loading" hidden>正在生成标题…</div>
+      </div>
+    </div>
+
+    <div class="quit-overlay inbox-ai-overlay" id="inbox-ai-nollm" hidden>
+      <div class="quit-card inbox-ai-nollm-card" role="dialog" aria-modal="true" aria-labelledby="inbox-ai-nollm-title" aria-describedby="inbox-ai-nollm-desc">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="inbox-ai-nollm-title">还没配置大模型</div>
+          <button type="button" class="inbox-ai-x" id="inbox-ai-nollm-close" aria-label="关闭">×</button>
+        </div>
+        <div class="quit-desc" id="inbox-ai-nollm-desc">整理标题会用到设置里的大模型，配置好再试。</div>
+        <div class="quit-actions inbox-ai-nollm-actions">
+          <button type="button" class="nav-pill quit-primary" id="inbox-ai-nollm-go">去设置 ›</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="quit-overlay inbox-ai-overlay" id="inbox-ai-preview" hidden>
+      <div class="quit-card inbox-ai-preview-card" role="dialog" aria-modal="true" aria-labelledby="inbox-ai-preview-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="inbox-ai-preview-title">预览标题</div>
+          <button type="button" class="inbox-ai-x" id="inbox-ai-preview-close" aria-label="关闭">×</button>
+        </div>
+        <div class="quit-desc" id="inbox-ai-preview-desc">默认全选，去掉不满意的再采纳。</div>
+        <div class="inbox-ai-cols" aria-hidden="true"><span>原标题</span><span>新标题</span></div>
+        <div class="inbox-ai-preview-list" id="inbox-ai-preview-list"></div>
+        <div class="inbox-ai-preview-foot">
+          <span id="inbox-ai-preview-summary"></span>
+          <button type="button" class="nav-pill quit-primary" id="inbox-ai-preview-accept">采纳</button>
+        </div>
+      </div>
+    </div>
+
     <div class="icon-tooltip" id="icon-tooltip" role="tooltip" hidden>钉住窗口，移开鼠标也不隐藏</div>
 
     <div class="app-body">
@@ -197,6 +250,7 @@
         <input class="inbox-title" id="inbox-wys-title" type="text" aria-label="收纳标题" spellcheck="false" autocomplete="off" hidden>
         <button class="nav-pill" id="inbox-detail-edit" type="button" hidden>编辑</button>
         <span class="inbox-count" id="inbox-count"></span>
+        <button class="inbox-paste" id="inbox-ai-btn" type="button" title="AI 整理">AI 整理</button>
         <button class="inbox-paste" id="inbox-organize-btn" type="button" title="整理收纳">整理</button>
         <button class="inbox-paste" id="inbox-compose-btn" type="button" title="手动输入或粘贴文字">录入</button>
         <button class="inbox-paste" id="inbox-paste" type="button" title="收纳剪贴板内容（⌘V）">粘贴收纳</button>
@@ -443,6 +497,18 @@
                 <div class="tags-list" id="tags-list"></div>
                 <div class="tags-empty" id="tags-empty" hidden>还没有标签，在上面添加一个</div>
               </section>
+              <section class="settings-card" aria-labelledby="settings-organize-title">
+                <h3 class="settings-card-title" id="settings-organize-title">整理标题</h3>
+                <p class="settings-card-desc" id="settings-organize-desc">给收纳「AI 整理 › 自动整理标题」用。大模型 Key 复用现有配置，不另做一份。</p>
+                <textarea class="reader-prompt" id="inbox-organize-prompt" spellcheck="false" aria-label="整理标题提示词" aria-describedby="inbox-organize-prompt-hint"></textarea>
+                <div class="settings-actions reader-prompt-btns">
+                  <button class="nav-pill tags-add-btn" id="inbox-organize-prompt-save" type="button">保存</button>
+                  <button class="nav-pill tags-add-btn" id="inbox-organize-prompt-reset" type="button">恢复默认</button>
+                  <button class="nav-pill tags-add-btn" id="inbox-organize-prompt-ai" type="button" disabled>AI 改提示词</button>
+                  <span class="reader-prompt-err" id="inbox-organize-prompt-err" hidden></span>
+                </div>
+                <div class="settings-card-hint" id="inbox-organize-prompt-hint">正文会附在提示词后面。程序会再加一段固定的安全说明，不能改。不能为空，最多 4000 字。</div>
+              </section>
             </div>
             <div class="settings-page" id="settings-page-llm" hidden>
               <div class="llm-usage-tabs" role="tablist" aria-label="大模型栏目">
@@ -597,6 +663,7 @@
   <script src="region-helpers-browser.js"></script>
   <script src="vendor/inbox-writer.js"></script>
   <script src="calendar.js"></script>
+  <script src="inbox-organize-ai.js"></script>
   <script src="vendor/markdown-it.umd.min.js"></script>
   <script src="md-render.js"></script>
   <script src="reader.js"></script>

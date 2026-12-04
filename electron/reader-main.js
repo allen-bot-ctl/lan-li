@@ -219,10 +219,30 @@ function createReaderController(deps) {
       try { b = JSON.parse(opts.body); e2eLlmCalls.push({ url: String(url), model: b.model, ping: b.max_tokens === 1, system: (b.messages.find((x) => x.role === 'system') || {}).content, user: (b.messages.find((x) => x.role === 'user') || {}).content, messages: b.messages, tools:b.tools, stream:b.stream, streamOptions:b.stream_options, maxTokens: b.max_tokens, hasResponseFormat: 'response_format' in b }); } catch { /* ignore */ }
       if (f.delayMs) await new Promise((r) => setTimeout(r, f.delayMs));
       if (opts && opts.signal && opts.signal.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
-      if (f.networkError) throw new Error('synthetic unavailable');
-      if (f.status && f.status !== 200) return { ok: false, status: f.status, json: async () => ({}) };
-      const n = f.points || 5;
-      const content = f.raw != null ? f.raw : `## 一句话总结\n这是一句话总结。\n\n## 核心要点\n${Array.from({ length: n }, (_, i) => `${i + 1}. 要点 ${i + 1}`).join('\n')}`;
+      let networkError = f.networkError, status = f.status, raw = f.raw, points = f.points, model = f.model, usageVal = f.usage;
+      if (f.map && b) {
+        const user = ((b.messages || []).find((x) => x.role === 'user') || {}).content || '';
+        const hit = Object.entries(f.map).find(([k]) => user.includes(k));
+        if (hit) {
+          const v = hit[1];
+          if (typeof v === 'string') raw = v;
+          else if (v && typeof v === 'object') {
+            if (v.raw != null) raw = v.raw;
+            if (v.status != null) status = v.status;
+            if (v.networkError) networkError = v.networkError;
+            if (v.model != null) model = v.model;
+            if (v.usage != null) usageVal = v.usage;
+          }
+        }
+      }
+      if (networkError) throw new Error('synthetic unavailable');
+      if (status && status !== 200) return { ok: false, status, json: async () => ({}) };
+      const n = points || 5;
+      const content = raw != null ? raw : `## 一句话总结
+这是一句话总结。
+
+## 核心要点
+${Array.from({ length: n }, (_, i) => `${i + 1}. 要点 ${i + 1}`).join('\n')}`;
       if (f.once) fakeLlm = f.once;
       if (b?.stream) {
         const encode = new TextEncoder();
@@ -241,7 +261,7 @@ function createReaderController(deps) {
         })();
         return {ok:true,status:200,body};
       }
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content, server_tool_calls:f.serverToolCalls, annotations:f.annotations } }], usage:f.usage, model:f.model }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content, server_tool_calls:f.serverToolCalls, annotations:f.annotations } }], usage:usageVal, model }) };
     };
   }
 
@@ -452,7 +472,7 @@ function createReaderController(deps) {
   }
 
   return {
-    store, keys, prompts, register, submit, retry, remove,
+    store, keys, prompts, usage, llmFetch, register, submit, retry, remove,
     e2e: {
       setFakeLlm: (f) => { fakeLlm = f || null; return true; },
       openCalls: () => e2eOpen.slice(),

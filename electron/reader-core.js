@@ -344,10 +344,10 @@ function createKeyStore({ file, prefs = null, fs = nodeFs }) {
 }
 
 // 提示词：userData/reader-prompt.txt；没有文件就用默认
-function createPromptStore({ file, fs = nodeFs }) {
+function createPromptStore({ file, fs = nodeFs, defaultPrompt = DEFAULT_PROMPT }) {
   function get() {
     try { const v = fs.readFileSync(file, 'utf8'); if (v.trim()) return v; } catch { /* 用默认 */ }
-    return DEFAULT_PROMPT;
+    return defaultPrompt;
   }
   function save(text) {
     const t = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim();
@@ -359,7 +359,7 @@ function createPromptStore({ file, fs = nodeFs }) {
     fs.renameSync(tmp, file);
     return { ok: true, prompt: t };
   }
-  function reset() { try { fs.unlinkSync(file); } catch { /* 本来就没有 */ } return DEFAULT_PROMPT; }
+  function reset() { try { fs.unlinkSync(file); } catch { /* 本来就没有 */ } return defaultPrompt; }
   return { get, save, reset };
 }
 

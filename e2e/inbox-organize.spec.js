@@ -81,7 +81,7 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await expect(page.locator('#inbox-search')).toBeVisible();
     await expect(page.locator('#inbox-types [data-type="all"]')).toBeVisible();
     await expect(page.locator('#inbox-organize-bar')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'AI 整理', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'AI 整理', exact: true })).toBeVisible();
     await shot('95-organize-idle');
 
     const row = (id) => page.locator(`.inbox-row[data-id="${id}"]`);
