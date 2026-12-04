@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const SHOTS = path.join(__dirname, 'screenshots');
+
 test('收纳整理页：多选批量归档、加标签和可撤销删除', async () => {
   test.setTimeout(90000);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lanli-organize-e2e-'));
@@ -59,6 +61,17 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await expect(page.locator('.inbox-row-check')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'AI 整理', exact: true })).toHaveCount(0);
 
+    const shot = async (name) => {
+      fs.mkdirSync(SHOTS, { recursive: true });
+      for (const scheme of ['dark', 'light']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.waitForTimeout(120);
+        await page.screenshot({ path: path.join(SHOTS, `${name}-${scheme}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: null });
+    };
+    await shot('95-organize-entry');
+
     await organizeBtn.click();
     await expect(page.locator('#inbox-title')).toHaveText('整理');
     await expect(page.locator('#inbox-back')).toHaveAttribute('aria-label', '返回收纳');
@@ -69,6 +82,7 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await expect(page.locator('#inbox-types [data-type="all"]')).toBeVisible();
     await expect(page.locator('#inbox-organize-bar')).toBeHidden();
     await expect(page.getByRole('button', { name: 'AI 整理', exact: true })).toHaveCount(0);
+    await shot('95-organize-idle');
 
     const row = (id) => page.locator(`.inbox-row[data-id="${id}"]`);
     await expect(row(ids.textA).locator('.inbox-row-time')).toBeVisible();
@@ -90,6 +104,7 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await row(ids.textA).locator('.inbox-row-check').check();
     await page.locator('#inbox-organize-all').click();
     await expect(page.locator('#inbox-organize-picked')).toHaveText('已选 3 项');
+    await shot('95-organize-bar');
     await page.locator('#inbox-search').fill('整理甲独特搜索词');
     await expect(row(ids.textB)).toHaveCount(0);
     await expect(page.locator('#inbox-organize-bar')).toBeHidden();
@@ -112,6 +127,9 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await row(ids.fileA).locator('.inbox-row-check').check();
     await row(ids.fileB).locator('.inbox-row-check').check();
     await expect(page.locator('#inbox-organize-archive')).toHaveText('恢复');
+    if (await page.locator('#toast:not([hidden])').count()) await page.locator('#toast-close').click();
+    await expect(page.locator('#toast')).toBeHidden();
+    await shot('95-organize-restore');
     await page.locator('#inbox-organize-archive').click();
     await expect(row(ids.fileA)).toHaveCount(0);
     await expect(page.locator('#toast-title')).toHaveText('已恢复 2 项');
@@ -137,6 +155,8 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await expect(row(ids.full).locator('.inbox-row-tags')).not.toContainText('#工作');
     await page.keyboard.press('Escape');
     await expect(page.locator('#inbox-tagpop')).toBeHidden();
+    await expect(page.locator('#toast-title')).toBeVisible();
+    await shot('95-organize-tag-toast');
 
     await row(ids.textB).locator('.inbox-row-check').check();
     await row(ids.textC).locator('.inbox-row-check').check();
