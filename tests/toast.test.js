@@ -34,6 +34,7 @@ test('C5 toast.css 几何与动效符合契约', () => {
   assert.match(toast, /top:\s*40px/);
   assert.match(toast, /left:\s*50%/);
   assert.match(toast, /width:\s*320px/);
+  assert.match(toast, /max-width:\s*calc\(100% - 48px\)/);
   assert.match(toast, /min-height:\s*44px/);
   assert.match(toast, /border-radius:\s*12px/);
   assert.match(toast, /box-shadow:\s*0 8px 24px rgba\(0, 0, 0, 0\.22\)/);
@@ -41,6 +42,12 @@ test('C5 toast.css 几何与动效符合契约', () => {
   assert.match(toast, /transition:\s*opacity 150ms ease-in/);
   assert.match(ruleBody(TOAST_CSS, '.toast.is-visible'), /200ms ease-out/);
   assert.match(ruleBody(TOAST_CSS, '.toast::before'), /width:\s*3px/);
+  const title = ruleBody(TOAST_CSS, '.toast-title');
+  assert.match(title, /line-clamp:\s*2/);
+  assert.match(title, /white-space:\s*normal/);
+  assert.ok(!/white-space:\s*nowrap/.test(title), 'title wraps instead of single-line ellipsis');
+  const wide = ruleBody(TOAST_CSS, '.toast.is-wide');
+  assert.match(wide, /width:\s*calc\(100% - 48px\)/);
 });
 
 test('C5 toast.js 常量与入口存在', () => {

@@ -61,6 +61,19 @@ function scheduleToastDismiss() {
   }, TOAST_AUTO_MS);
 }
 
+// 默认 320px 宽。单行放不下时先加宽到窗口左右各留 24px，再按最多两行换行。
+function fitToastTitle() {
+  toast.classList.remove('is-wide');
+  if (!toastTitle.clientWidth || !toastTitle.textContent) return;
+  const probe = toastTitle.cloneNode(true);
+  probe.removeAttribute('id');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:block;width:auto;height:auto;max-width:none;white-space:nowrap;overflow:visible;-webkit-line-clamp:unset;line-clamp:unset';
+  toastTitle.parentNode.appendChild(probe);
+  const oneLine = probe.scrollWidth;
+  probe.remove();
+  if (oneLine > toastTitle.clientWidth + 1) toast.classList.add('is-wide');
+}
+
 function showToast({ type = 'info', title = '', detail = '', action = null, sticky = false, progressTimeoutMs = TOAST_PROGRESS_LIMIT_MS } = {}) {
   clearToastTimers();
   if (toastExitTimer) {
@@ -82,10 +95,13 @@ function showToast({ type = 'info', title = '', detail = '', action = null, stic
   toastAction.hidden = !toastState.action;
   toastClose.hidden = kind === 'progress';
   toast.hidden = false;
+  toast.classList.remove('is-wide');
   // The enter transition needs a frame with the element laid out first.
   // 这一帧到来前若已被 hideToast 取消（toastState 为空），不要再补 is-visible。
   requestAnimationFrame(() => {
-    if (toastState) toast.classList.add('is-visible');
+    if (!toastState) return;
+    fitToastTitle();
+    toast.classList.add('is-visible');
   });
   if (kind === 'progress' && progressTimeoutMs > 0) {
     toastProgressTimer = setTimeout(() => {
@@ -106,7 +122,7 @@ function showToast({ type = 'info', title = '', detail = '', action = null, stic
 function hideToast() {
   clearToastTimers();
   toastState = null;
-  toast.classList.remove('is-visible');
+  toast.classList.remove('is-visible', 'is-wide');
   if (toastExitTimer) clearTimeout(toastExitTimer);
   toastExitTimer = setTimeout(() => {
     toastExitTimer = null;

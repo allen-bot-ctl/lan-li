@@ -149,13 +149,36 @@ test('收纳整理页：多选批量归档、加标签和可撤销删除', async
     await expect(page.locator('#inbox-tagpop')).toBeVisible();
     await page.locator('#inbox-tag-input').fill('工作');
     await page.locator('#inbox-tag-input').press('Enter');
-    await expect(page.locator('#toast-title')).toHaveText('已为 1 项添加「工作」，1 项已有该标签，已跳过；1 项已满 5 个标签，未添加');
+    const tagToast = '已为 1 项添加「工作」，1 项已有该标签，已跳过；1 项已满 5 个标签，未添加';
+    await expect(page.locator('#toast-title')).toHaveText(tagToast);
     await expect(page.locator('#inbox-tagpop')).toBeVisible();
     await expect(row(ids.textA).locator('.inbox-row-tags')).toContainText('#工作');
     await expect(row(ids.full).locator('.inbox-row-tags')).not.toContainText('#工作');
     await page.keyboard.press('Escape');
     await expect(page.locator('#inbox-tagpop')).toBeHidden();
     await expect(page.locator('#toast-title')).toBeVisible();
+    const toastFit = await page.evaluate((expected) => {
+      const title = document.getElementById('toast-title');
+      const box = document.getElementById('toast');
+      const r = box.getBoundingClientRect();
+      const probe = title.cloneNode(true);
+      probe.style.cssText = 'position:absolute;left:-9999px;top:0;display:block;width:' + title.clientWidth + 'px;height:auto;max-height:none;overflow:visible;-webkit-line-clamp:unset;line-clamp:unset;white-space:normal';
+      title.parentNode.appendChild(probe);
+      const needed = probe.scrollHeight;
+      probe.remove();
+      return {
+        text: title.textContent,
+        fits: needed <= title.clientHeight + 1,
+        lines: Math.round(title.getBoundingClientRect().height / 18),
+        left: r.left,
+        right: window.innerWidth - r.right
+      };
+    }, tagToast);
+    expect(toastFit.text).toBe(tagToast);
+    expect(toastFit.fits).toBe(true);
+    expect(toastFit.lines).toBeLessThanOrEqual(2);
+    expect(toastFit.left).toBeGreaterThanOrEqual(24);
+    expect(toastFit.right).toBeGreaterThanOrEqual(24);
     await shot('95-organize-tag-toast');
 
     await row(ids.textB).locator('.inbox-row-check').check();

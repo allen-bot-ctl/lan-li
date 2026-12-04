@@ -8,6 +8,7 @@
   display: flex;
   box-sizing: border-box;
   width: 320px;
+  max-width: calc(100% - 48px);
   min-height: 44px;
   align-items: center;
   gap: 10px;
@@ -37,6 +38,11 @@
   opacity: 1;
   transform: translate(-50%, 0);
   transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+
+/* 0.1.95：长文案最多两行，窗口左右各留 24px，短提示仍是 320px */
+.toast.is-wide {
+  width: calc(100% - 48px);
 }
 
 .toast[hidden] {
@@ -77,8 +83,11 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .toast-detail {

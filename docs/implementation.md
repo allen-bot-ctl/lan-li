@@ -377,5 +377,5 @@ main.setupUpdates()
 
 ### 收纳整理页与批量操作（0.1.95 第一版）
 
-产品规则见 `docs/changes/0.1.95.md`。实现上，整理页为 `#inbox-view[data-mode=organize]`。「整理」只用在收纳列表页，详情态隐藏。点复选框勾选，点行的其他区域仍进详情；从详情返回时回到整理页并保留筛选。切换分类、标签、搜索或时间范围时清空勾选并收起底栏。批量删除 / 归档 / 加标签复用现有单条接口（`inbox:remove` / `inbox:undo`、`inbox:setArchived`、`inbox:addTag`）。全部成功才出契约第 5–7 条的成功说明；如有失败，已成功的保留，toast 为「N 项已完成，M 项失败，请重试」，失败条目保持勾选，删除失败的不进入撤销。批量加标签说明由 `inbox-query` 的 `classifyBatchAddTag` / `formatBatchAddTagMessage` 生成，数字按实际条数。底栏可见时列表增加底部内边距，避免挡住最后几条。
+产品规则见 `docs/changes/0.1.95.md`。实现上，整理页为 `#inbox-view[data-mode=organize]`。「整理」只用在收纳列表页，详情态隐藏。点复选框勾选，点行的其他区域仍进详情；从详情返回时回到整理页并保留筛选。切换分类、标签、搜索或时间范围时清空勾选并收起底栏。批量删除 / 归档 / 加标签复用现有单条接口（`inbox:remove` / `inbox:undo`、`inbox:setArchived`、`inbox:addTag`）。全部成功才出契约第 5–7 条的成功说明；如有失败，已成功的保留，toast 为「N 项已完成，M 项失败，请重试」，失败条目保持勾选，删除失败的不进入撤销。批量加标签说明由 `inbox-query` 的 `classifyBatchAddTag` / `formatBatchAddTagMessage` 生成，数字按实际条数。通用 toast 标题最多两行；默认仍宽 320px，两行仍放不下时加宽且窗口左右至少留 24px。底栏可见时列表增加底部内边距，避免挡住最后几条。
 
