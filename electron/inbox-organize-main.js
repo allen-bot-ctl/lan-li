@@ -260,7 +260,7 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
         }
       }
 
-      const groups = [...localGroups, ...llmGroups];
+      const groups = Dedup.sortGroups([...localGroups, ...llmGroups]);
       return {
         ok: true,
         groups,

@@ -228,6 +228,15 @@ function createUnionFind(ids) {
  * @param {string[]} opts.seedIds
  * @param {Array<{id:string,type:string,createdAt?:string,createdMs?:number,body?:string,url?:string,sha256?:string|null,missing?:boolean,sourcePath?:string|null,size?:number,isDir?:boolean,archived?:boolean,label?:string}>} opts.items
  */
+function sortGroups(groups) {
+  return (groups || []).slice().sort((a, b) => {
+    const ta = Math.min(...(a.items || []).map((it) => Date.parse(it.createdAt) || it.createdMs || 0));
+    const tb = Math.min(...(b.items || []).map((it) => Date.parse(it.createdAt) || it.createdMs || 0));
+    if (ta !== tb) return ta - tb;
+    return (a.items[0]?.id || '').localeCompare(b.items[0]?.id || '');
+  });
+}
+
 function findDuplicateGroups({ seedIds, items }) {
   const seeds = new Set((seedIds || []).filter((id) => typeof id === 'string'));
   const pool = (items || []).filter((m) => m && seeds.size && m.archived !== true && m.type && !m.isDir);
@@ -312,13 +321,6 @@ function findDuplicateGroups({ seedIds, items }) {
     }
   }
 
-  const sortGroups = (groups) => groups.sort((a, b) => {
-    const ta = Math.min(...a.items.map((it) => Date.parse(it.createdAt) || it.createdMs || 0));
-    const tb = Math.min(...b.items.map((it) => Date.parse(it.createdAt) || it.createdMs || 0));
-    if (ta !== tb) return ta - tb;
-    return (a.items[0]?.id || '').localeCompare(b.items[0]?.id || '');
-  });
-
   return {
     localGroups: sortGroups(localGroups),
     llmGroups: sortGroups(llmGroups)
@@ -332,6 +334,7 @@ module.exports = {
   TYPE_LABEL,
   DEFAULT_DEDUP_PROMPT,
   DEDUP_SAFETY,
+  sortGroups,
   normalizeText,
   normalizeUrl,
   normalizePath,

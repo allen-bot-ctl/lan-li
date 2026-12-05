@@ -1619,7 +1619,7 @@ mark.inbox-hit{background:rgba(255,200,0,.45);color:inherit;border-radius:2px;}
 .prompt-ai-result-h{font-size:12px;color:var(--muted);}
 .prompt-ai-result-text{margin-top:4px;font-size:13px;line-height:1.5;white-space:pre-wrap;background:var(--chip);border-radius:6px;padding:6px 8px;max-height:150px;overflow-y:auto;user-select:text;}
 .prompt-ai-err{margin-top:8px;font-size:12px;color:#d9534f;}
-.quit-actions .quit-primary,.inbox-ai-preview-foot .quit-primary{background:var(--accent);color:#fff;}
+.quit-actions .quit-primary,.inbox-ai-preview-foot .quit-primary,.inbox-ai-dedup-banner .quit-primary{background:var(--accent);color:#fff;}
 .quit-actions .nav-pill:disabled{opacity:.45;cursor:default;}
 .prompt-ai-card [hidden]{display:none !important;}
 
@@ -1955,14 +1955,15 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .inbox-ai-dedup-banner[hidden]{display:none !important;}
 .inbox-ai-dedup-banner span{flex:1 1 auto;min-width:0;}
 .inbox-ai-dedup-banner .nav-pill{flex:0 0 auto;padding:4px 10px;font-size:12px;}
-.inbox-ai-dedup-group{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--chip);}
+.inbox-ai-dedup-card .inbox-ai-preview-list{gap:6px;}
+.inbox-ai-dedup-group{display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:10px;background:var(--chip);}
 .inbox-ai-dedup-group.is-off{opacity:.55;}
 .inbox-ai-dedup-group.is-failed{opacity:.85;}
 .inbox-ai-dedup-group-head{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;}
 .inbox-ai-dedup-group-title{font-size:12px;font-weight:600;color:var(--text);}
 .inbox-ai-dedup-group-flag{font-size:12px;color:var(--muted);white-space:nowrap;}
 .inbox-ai-dedup-group.is-failed .inbox-ai-dedup-group-flag{color:#d9534f;}
-.inbox-ai-dedup-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--bg, rgba(0,0,0,.12));cursor:pointer;}
+.inbox-ai-dedup-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--bg, rgba(0,0,0,.12));cursor:pointer;}
 .inbox-ai-dedup-item-label{min-width:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}
 .inbox-ai-dedup-item-time{font-size:12px;color:var(--muted);white-space:nowrap;}
 .inbox-ai-dedup-item-tag{font-size:11px;font-weight:600;padding:2px 6px;border-radius:999px;white-space:nowrap;}
