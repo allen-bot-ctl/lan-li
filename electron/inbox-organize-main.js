@@ -223,9 +223,9 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
       const localGroups = found.localGroups.map((g) => publicGroup(g));
       const pendingLlm = found.llmGroups;
       const uncertainCount = pendingLlm.length;
-      const wantLlm = !!llmReady && uncertainCount > 0;
       const cfg = keys.config();
-      const canLlm = wantLlm && !!(cfg && cfg.apiKey);
+      // 以磁盘 Key 为准，忽略渲染进程传入的过期 llmReady
+      const canLlm = uncertainCount > 0 && !!(cfg && cfg.apiKey);
 
       let llmGroups = [];
       let llmFailed = false;
@@ -325,9 +325,9 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
       const localRows = found.localRows.map(publicTagRow);
       const pendingLlm = found.pendingLlm;
       const uncertainCount = pendingLlm.length;
-      const wantLlm = !!llmReady && uncertainCount > 0;
       const cfg = keys.config();
-      const canLlm = wantLlm && !!(cfg && cfg.apiKey);
+      // 以磁盘 Key 为准，忽略渲染进程传入的过期 llmReady
+      const canLlm = uncertainCount > 0 && !!(cfg && cfg.apiKey);
 
       let llmRows = [];
       let llmFailed = false;

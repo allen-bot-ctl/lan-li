@@ -267,3 +267,64 @@ test('0.1.97 自动寻找重复收纳：入口、本地预览、未配置与截�
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('已保存 Key 时，升级重启后不打开设置也能寻找重复收纳', async () => {
+  test.setTimeout(60000);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lanli-dedup-persist-e2e-'));
+  const root = path.join(work, 'inbox');
+  const user = path.join(work, 'user');
+  fs.mkdirSync(user, { recursive: true });
+  fs.writeFileSync(path.join(user, 'reader-api-key'), 'sk-e2e-saved\n');
+  const now = Date.now();
+  const longA = '作业：3 -> 3 快速构建 Mac Apple Silicon';
+  const longB = '作业 3 -> 3 快速构建 Mac Apple Silicon';
+  const seed = (id, data, offset = 0) => {
+    const dir = path.join(root, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({
+      id, schema: 1, tags: [], createdAt: new Date(now - offset).toISOString(),
+      createdMs: now - offset, size: 0, ref: 'copy', ...data
+    }));
+    fs.writeFileSync(path.join(dir, 'content.html'), `<p>${data.body}</p>`);
+  };
+  const idA = '20260101-000103-text-near1';
+  const idB = '20260101-000104-text-near2';
+  seed(idA, { type: 'text', title: '近义甲', preview: longA, body: longA }, 200000);
+  seed(idB, { type: 'text', title: '近义乙', preview: longB, body: longB }, 100000);
+
+  let app;
+  try {
+    app = await electron.launch({
+      args: process.platform === 'linux' ? ['--no-sandbox', '.'] : ['.'],
+      env: { ...process.env, LANLI_E2E: '1', LANLI_INBOX_DIR: root, LANLI_READER_DIR: user, ELECTRON_DISABLE_GPU: '1' }
+    });
+    const page = await app.firstWindow();
+    await page.waitForSelector('#grid');
+    const hook = async (name, arg) => {
+      for (let i = 0; ; i += 1) {
+        try { return await app.evaluate((_e, a) => globalThis.__lanliTest[a.name](a.arg), { name, arg }); }
+        catch (e) {
+          if (i >= 2 || !/garbage collected/.test(String(e))) throw e;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+    };
+    await hook('showWindow');
+    await hook('readerSetFakeLlm', { raw: '1 是' });
+
+    await hook('openInboxPanel');
+    await expect(page.locator('#inbox-view')).toBeVisible();
+    await page.locator('#inbox-organize-btn').click();
+    await expect(page.locator('#inbox-title')).toHaveText('整理');
+    await page.locator(`.inbox-row[data-id="${idA}"] .inbox-row-check`).check();
+    await page.locator(`.inbox-row[data-id="${idB}"] .inbox-row-check`).check();
+    await page.getByRole('button', { name: 'AI 整理', exact: true }).click();
+    await expect(page.locator('#inbox-ai-menu')).toBeVisible();
+    await page.locator('#inbox-ai-dedup').click();
+    await expect(page.locator('#inbox-ai-nollm')).toBeHidden();
+    await expect(page.locator('#inbox-ai-dedup-preview')).toBeVisible({ timeout: 15000 });
+  } finally {
+    if (app) await app.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});

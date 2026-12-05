@@ -410,7 +410,7 @@
     const uncertain = result.uncertainCount || 0;
 
     if (!groups.length) {
-      if (result.needsLlm || (uncertain > 0 && localCount === 0 && !llmReady())) {
+      if (result.needsLlm) {
         setLoading(false);
         menu.hidden = true;
         showNoLlm('dedup');
@@ -587,7 +587,7 @@
     const uncertain = result.uncertainCount || 0;
 
     if (!items.length) {
-      if (result.needsLlm || (uncertain > 0 && !llmReady())) {
+      if (result.needsLlm) {
         setLoading(false);
         menu.hidden = true;
         showNoLlm('tag');
