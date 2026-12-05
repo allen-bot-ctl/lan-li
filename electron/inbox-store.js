@@ -701,6 +701,20 @@ function createInboxStore(opts) {
     return resolveTags(writeMeta(dir, { ...meta, tags: idsForNames(merged) }));
   }
 
+  // 0.1.98：只把已有标签加到条目上，绝不 ensure/新建。
+  function addExistingTags(id, names) {
+    const { dir, meta } = readMeta(id);
+    const ids = (meta.tags || []).filter((x) => tags.byId(x));
+    for (const name of names || []) {
+      const t = tags.byName(name);
+      if (!t || ids.includes(t.id)) continue;
+      if (ids.length >= Q.MAX_TAGS) break;
+      ids.push(t.id);
+    }
+    meta.tags = ids;
+    return resolveTags(writeMeta(dir, meta));
+  }
+
   // 弹层输入：按查重规则复用已有标签，没有才新建。
   function addTag(id, name) {
     const { dir, meta } = readMeta(id);
@@ -871,7 +885,7 @@ function createInboxStore(opts) {
     purge();
   }
 
-  return { root, tags, save, saveAll, addFile, addImage, addText, addLink, list, get, readEdit, saveEdit, saveDocument, remove, setArchived, setTags, addTag, addTags, removeTagFromItem, removeTagEverywhere,
+  return { root, tags, save, saveAll, addFile, addImage, addText, addLink, list, get, readEdit, saveEdit, saveDocument, remove, setArchived, setTags, addTag, addTags, addExistingTags, removeTagFromItem, removeTagEverywhere,
     listTags, createTag, renameTag, deleteTag, tagUsage, migrateTags, trash, restore, purge, relink, cleanup, rebuildIndex, readIndex };
 }
 

@@ -1,5 +1,5 @@
 'use strict';
-// 0.1.96 整理页「AI 整理」与设置 › 收纳「整理标题」；0.1.97 自动寻找重复收纳。
+// 0.1.96 整理页「AI 整理」与设置 › 收纳「整理标题」；0.1.97 自动寻找重复收纳；0.1.98 自动打标签。
 (function () {
   const $ = (id) => document.getElementById(id);
   const menu = $('inbox-ai-menu');
@@ -21,10 +21,21 @@
   const titlesBtn = $('inbox-ai-titles');
   const dedupBtn = $('inbox-ai-dedup');
   const tagsBtn = $('inbox-ai-tags');
+  const nollmTitle = $('inbox-ai-nollm-title');
   const nollmDesc = $('inbox-ai-nollm-desc');
+  const tagPreview = $('inbox-ai-tag-preview');
+  const tagListEl = $('inbox-ai-tag-list');
+  const tagSummaryEl = $('inbox-ai-tag-summary');
+  const tagAcceptBtn = $('inbox-ai-tag-accept');
+  const tagBanner = $('inbox-ai-tag-banner');
+  const tagBannerText = $('inbox-ai-tag-banner-text');
 
   const NOLLM_TITLE = '整理标题会用到设置里的大模型，配置好再试。';
   const NOLLM_DEDUP = '有些条目本地比不准，会用到设置里的大模型，配置好再试。';
+  const NOLLM_TAG = '有些条目本地拿不准，会用到设置里的大模型，配置好再试。';
+  const NOLLM_EMPTY_TAGS = '自动打标签只用你已有的标签，不会新建。先在设置 › 收纳里添加，再试。';
+  const NOLLM_HEAD_LLM = '还没配置大模型';
+  const NOLLM_HEAD_TAGS = '还没有标签';
   const TYPE_LABEL = { text: '文字', image: '图片', file: '文件', link: '链接' };
 
   let promptDirty = false;
@@ -36,6 +47,10 @@
   let acceptBusy = false;
   let dedupAcceptBusy = false;
   let loadingMode = 'titles';
+  let tagBusy = false;
+  let tagAcceptBusy = false;
+  let tagRows = [];
+  let tagUncertain = 0;
 
   function promptMsg(text) {
     promptErr.textContent = text || '';
@@ -51,6 +66,7 @@
     nollm.hidden = true;
     preview.hidden = true;
     if (dedupPreview) dedupPreview.hidden = true;
+    if (tagPreview) tagPreview.hidden = true;
     loading.hidden = true;
     titlesBtn.hidden = false;
     if (dedupBtn) dedupBtn.hidden = false;
@@ -68,6 +84,11 @@
       genRid += 1;
       dedupBusy = false;
     }
+    if (tagBusy) {
+      api.cancelSuggestInboxTags(genRid);
+      genRid += 1;
+      tagBusy = false;
+    }
     hideOverlays();
   }
 
@@ -82,7 +103,23 @@
   }
 
   function showNoLlm(kind) {
-    nollmDesc.textContent = kind === 'dedup' ? NOLLM_DEDUP : NOLLM_TITLE;
+    if (kind === 'empty-tags') {
+      if (nollmTitle) nollmTitle.textContent = NOLLM_HEAD_TAGS;
+      nollmDesc.textContent = NOLLM_EMPTY_TAGS;
+      nollm.dataset.go = 'tags';
+    } else if (kind === 'tag') {
+      if (nollmTitle) nollmTitle.textContent = NOLLM_HEAD_LLM;
+      nollmDesc.textContent = NOLLM_TAG;
+      nollm.dataset.go = 'llm';
+    } else if (kind === 'dedup') {
+      if (nollmTitle) nollmTitle.textContent = NOLLM_HEAD_LLM;
+      nollmDesc.textContent = NOLLM_DEDUP;
+      nollm.dataset.go = 'llm';
+    } else {
+      if (nollmTitle) nollmTitle.textContent = NOLLM_HEAD_LLM;
+      nollmDesc.textContent = NOLLM_TITLE;
+      nollm.dataset.go = 'llm';
+    }
     nollm.hidden = false;
   }
 
@@ -99,7 +136,8 @@
   function setLoading(on, mode) {
     if (on && mode) loadingMode = mode;
     if (on) {
-      loading.textContent = loadingMode === 'dedup' ? '正在查找重复…' : '正在生成标题…';
+      loading.textContent = loadingMode === 'dedup' ? '正在查找重复…'
+        : (loadingMode === 'tags' ? '正在匹配标签…' : '正在生成标题…');
     }
     loading.hidden = !on;
     titlesBtn.hidden = on;
@@ -108,7 +146,7 @@
   }
 
   async function startGenerate() {
-    if (genBusy || dedupBusy) return;
+    if (genBusy || dedupBusy || tagBusy) return;
     const ids = selectedInShown();
     if (!ids.length) {
       closeAiFlow();
@@ -329,7 +367,7 @@
   }
 
   async function startDedup() {
-    if (genBusy || dedupBusy) return;
+    if (genBusy || dedupBusy || tagBusy) return;
     const ids = selectedInShown();
     if (!ids.length) {
       closeAiFlow();
@@ -415,6 +453,200 @@
     dedupAcceptBusy = false;
   }
 
+
+  function tagFooterState() {
+    const total = tagRows.length;
+    const selected = tagRows.filter((r) => r.checked).length;
+    let tagCount = 0;
+    for (const row of tagRows) {
+      if (!row.checked) continue;
+      tagCount += (row.suggested || []).filter((t) => t.checked).length;
+    }
+    return {
+      footer: `已选 ${selected} / ${total} 项，将添加 ${tagCount} 个标签`,
+      canAccept: tagCount > 0,
+      tagCount
+    };
+  }
+
+  function syncTagFoot() {
+    if (!tagSummaryEl) return;
+    const state = tagFooterState();
+    tagSummaryEl.textContent = state.footer;
+    if (tagAcceptBtn) tagAcceptBtn.disabled = tagAcceptBusy;
+  }
+
+  function renderTagPreview() {
+    if (!tagListEl) return;
+    tagListEl.textContent = '';
+    for (const row of tagRows) {
+      const el = document.createElement('div');
+      el.className = 'inbox-ai-tag-row' + (row.checked ? '' : ' is-off');
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.className = 'inbox-ai-tag-item-check';
+      check.checked = row.checked;
+      check.addEventListener('change', () => {
+        row.checked = check.checked;
+        renderTagPreview();
+      });
+      const main = document.createElement('div');
+      main.className = 'inbox-ai-tag-main';
+      const title = document.createElement('span');
+      title.className = 'inbox-ai-tag-title';
+      title.textContent = row.title || '（无标题）';
+      title.title = title.textContent;
+      main.appendChild(title);
+      if (row.existing && row.existing.length) {
+        const exist = document.createElement('div');
+        exist.className = 'inbox-ai-tag-existing';
+        for (const name of row.existing) {
+          const chip = document.createElement('span');
+          chip.className = 'inbox-ai-tag-chip is-existing';
+          chip.textContent = name;
+          exist.appendChild(chip);
+        }
+        main.appendChild(exist);
+      }
+      if (row.suggested && row.suggested.length) {
+        const sug = document.createElement('div');
+        sug.className = 'inbox-ai-tag-suggested';
+        for (const tag of row.suggested) {
+          const chip = document.createElement('label');
+          chip.className = 'inbox-ai-tag-chip is-suggest';
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = tag.checked;
+          box.addEventListener('change', () => {
+            tag.checked = box.checked;
+            syncTagFoot();
+          });
+          const lab = document.createElement('span');
+          lab.textContent = tag.name;
+          chip.append(box, lab);
+          sug.appendChild(chip);
+        }
+        main.appendChild(sug);
+      }
+      const flag = document.createElement('span');
+      flag.className = 'inbox-ai-tag-flag';
+      flag.textContent = row.source === 'llm' ? '大模型' : '本地';
+      el.append(check, main, flag);
+      tagListEl.appendChild(el);
+    }
+    syncTagFoot();
+  }
+
+  async function startTag() {
+    if (genBusy || dedupBusy || tagBusy) return;
+    const ids = selectedInShown();
+    if (!ids.length) {
+      closeAiFlow();
+      showToast({ type: 'warning', title: '请先选择要整理的条目' });
+      return;
+    }
+    genRid += 1;
+    const rid = genRid;
+    tagBusy = true;
+    setLoading(true, 'tags');
+    menu.hidden = false;
+    let result;
+    try {
+      result = await api.suggestInboxTags({ rid, ids, llmReady: llmReady() });
+    } catch {
+      result = { ok: false };
+    }
+    if (rid !== genRid) return;
+    tagBusy = false;
+    if (!result || result.ok === false && result.code === 'cancel') {
+      hideOverlays();
+      return;
+    }
+    if (!result.ok) {
+      setLoading(false);
+      hideOverlays();
+      showToast({ type: 'warning', title: (result && result.error) || '匹配失败，请重试' });
+      return;
+    }
+    if (result.emptyLibrary) {
+      setLoading(false);
+      menu.hidden = true;
+      showNoLlm('empty-tags');
+      return;
+    }
+
+    const items = Array.isArray(result.items) ? result.items : [];
+    const uncertain = result.uncertainCount || 0;
+
+    if (!items.length) {
+      if (result.needsLlm || (uncertain > 0 && !llmReady())) {
+        setLoading(false);
+        menu.hidden = true;
+        showNoLlm('tag');
+        return;
+      }
+      setLoading(false);
+      hideOverlays();
+      showToast({ type: 'info', title: '没有可添加的标签' });
+      return;
+    }
+
+    tagRows = items.map((row) => ({
+      id: row.id,
+      title: row.title || '',
+      existing: Array.isArray(row.existing) ? row.existing.slice() : [],
+      source: row.source === 'llm' ? 'llm' : 'local',
+      checked: true,
+      suggested: (row.suggested || []).map((name) => ({ name, checked: true }))
+    }));
+    tagUncertain = uncertain;
+
+    menu.hidden = true;
+    setLoading(false);
+    if (result.needsLlm && uncertain > 0) {
+      tagBanner.hidden = false;
+      tagBannerText.textContent = `还有 ${uncertain} 项拿不准`;
+    } else if (tagBanner) {
+      tagBanner.hidden = true;
+    }
+    renderTagPreview();
+    tagPreview.hidden = false;
+  }
+
+  async function acceptTag() {
+    const state = tagFooterState();
+    if (tagAcceptBusy) return;
+    if (!state.canAccept) {
+      hideOverlays();
+      showToast({ type: 'info', title: '没有可添加的标签' });
+      return;
+    }
+    tagAcceptBusy = true;
+    if (tagAcceptBtn) tagAcceptBtn.disabled = true;
+    const payload = [];
+    for (const row of tagRows) {
+      if (!row.checked) continue;
+      const names = (row.suggested || []).filter((t) => t.checked).map((t) => t.name);
+      if (names.length) payload.push({ id: row.id, names });
+    }
+    let result;
+    try {
+      result = await api.applyInboxSuggestedTags({ items: payload });
+    } catch {
+      result = { ok: false };
+    }
+    tagAcceptBusy = false;
+    if (typeof refreshInbox === 'function') await refreshInbox();
+    hideOverlays();
+    if (!result || !result.ok) {
+      showToast({ type: 'warning', title: (result && result.error) || '添加失败，请重试' });
+      return;
+    }
+    const added = result.added || 0;
+    if (!added) showToast({ type: 'info', title: '没有可添加的标签' });
+    else showToast({ type: 'success', title: `已添加 ${added} 个标签` });
+  }
+
   function loadPrompt() {
     promptMsg('');
     return api.getInboxOrganizePrompt().then((r) => {
@@ -437,12 +669,13 @@
   aiBtn.addEventListener('click', clickAiOrganize);
   titlesBtn.addEventListener('click', startGenerate);
   if (dedupBtn) dedupBtn.addEventListener('click', startDedup);
-  tagsBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+  if (tagsBtn) tagsBtn.addEventListener('click', startTag);
   $('inbox-ai-menu-close').addEventListener('click', closeAiFlow);
   $('inbox-ai-nollm-close').addEventListener('click', () => { nollm.hidden = true; });
   $('inbox-ai-nollm-go').addEventListener('click', () => {
+    const tab = nollm.dataset.go === 'tags' ? 'tags' : 'llm';
     nollm.hidden = true;
-    openSettingsView('llm');
+    openSettingsView(tab);
   });
   $('inbox-ai-preview-close').addEventListener('click', closeAiFlow);
   acceptBtn.addEventListener('click', acceptPreview);
@@ -454,14 +687,23 @@
       openSettingsView('llm');
     });
   }
+  if ($('inbox-ai-tag-close')) $('inbox-ai-tag-close').addEventListener('click', closeAiFlow);
+  if (tagAcceptBtn) tagAcceptBtn.addEventListener('click', acceptTag);
+  if ($('inbox-ai-tag-banner-go')) {
+    $('inbox-ai-tag-banner-go').addEventListener('click', () => {
+      closeAiFlow();
+      openSettingsView('llm');
+    });
+  }
   menu.addEventListener('pointerdown', (e) => { if (e.target === menu) { /* 不关 */ } });
   nollm.addEventListener('pointerdown', (e) => { if (e.target === nollm) nollm.hidden = true; });
   preview.addEventListener('pointerdown', (e) => { if (e.target === preview) { /* 不关 */ } });
   if (dedupPreview) dedupPreview.addEventListener('pointerdown', (e) => { if (e.target === dedupPreview) { /* 不关 */ } });
+  if (tagPreview) tagPreview.addEventListener('pointerdown', (e) => { if (e.target === tagPreview) { /* 不关 */ } });
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!menu.hidden || !preview.hidden || (dedupPreview && !dedupPreview.hidden)) {
+    if (!menu.hidden || !preview.hidden || (dedupPreview && !dedupPreview.hidden) || (tagPreview && !tagPreview.hidden)) {
       e.preventDefault();
       e.stopPropagation();
       closeAiFlow();

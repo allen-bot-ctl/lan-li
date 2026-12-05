@@ -122,7 +122,7 @@ test('0.1.97 自动寻找重复收纳：入口、本地预览、未配置与截�
     await expect(page.locator('#inbox-ai-menu')).toBeHidden();
     await closeToast();
 
-    // C2 / C3：未配置也能开菜单；顺序与副文案；自动打标签禁用
+    // C2 / C3：未配置也能开菜单；顺序与副文案；自动打标签已启用
     await row(ids.exact1).locator('.inbox-row-check').check();
     await ai.click();
     await expect(page.locator('#inbox-ai-menu')).toBeVisible();
@@ -132,11 +132,10 @@ test('0.1.97 自动寻找重复收纳：入口、本地预览、未配置与截�
     await expect(options.nth(0)).toContainText('自动整理标题');
     await expect(options.nth(1)).toContainText('自动寻找重复收纳');
     await expect(options.nth(1)).toContainText('先本地比对，拿不准的再交给大模型');
-    await expect(options.nth(2)).toBeDisabled();
-    await expect(options.nth(2)).toContainText('即将推出');
-    const callsBefore = (await hook('readerLlmCalls')).length;
-    await options.nth(2).click({ force: true });
-    expect((await hook('readerLlmCalls')).length).toBe(callsBefore);
+    await expect(options.nth(2)).toBeEnabled();
+    await expect(options.nth(2)).toContainText('自动打标签');
+    await expect(options.nth(2)).toContainText('只打已有标签，先本地再交给大模型');
+    await expect(options.nth(2)).not.toContainText('即将推出');
     await shot('97-ai-menu');
 
     // 自动整理标题仍检查配置

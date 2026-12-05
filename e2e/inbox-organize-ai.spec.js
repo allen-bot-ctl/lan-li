@@ -269,11 +269,10 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(page.locator('#inbox-ai-titles')).toContainText('按设置中的提示词，给已选条目生成新标题');
     await expect(page.locator('#inbox-ai-dedup')).toContainText('自动寻找重复收纳');
     await expect(page.locator('#inbox-ai-dedup')).toContainText('先本地比对，拿不准的再交给大模型');
-    await expect(page.locator('#inbox-ai-tags')).toBeDisabled();
+    await expect(page.locator('#inbox-ai-tags')).toBeEnabled();
     await expect(page.locator('#inbox-ai-tags')).toContainText('自动打标签');
-    await expect(page.locator('#inbox-ai-tags')).toContainText('本版占位，暂不可用');
-    await expect(page.locator('#inbox-ai-tags')).toContainText('即将推出');
-    await page.locator('#inbox-ai-tags').click({ force: true });
+    await expect(page.locator('#inbox-ai-tags')).toContainText('只打已有标签，先本地再交给大模型');
+    await expect(page.locator('#inbox-ai-tags')).not.toContainText('即将推出');
     expect((await hook('readerLlmCalls')).length).toBe(callsBeforeMenu);
     await shot('96-ai-modal');
 

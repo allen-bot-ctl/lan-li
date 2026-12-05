@@ -130,12 +130,12 @@
           </span>
           <span class="inbox-ai-option-aside" aria-hidden="true">›</span>
         </button>
-        <button type="button" class="inbox-ai-option is-disabled" id="inbox-ai-tags" disabled>
+        <button type="button" class="inbox-ai-option" id="inbox-ai-tags">
           <span class="inbox-ai-option-text">
             <span class="inbox-ai-option-title">自动打标签</span>
-            <span class="inbox-ai-option-desc">本版占位，暂不可用</span>
+            <span class="inbox-ai-option-desc">只打已有标签，先本地再交给大模型</span>
           </span>
-          <span class="inbox-ai-option-aside">即将推出</span>
+          <span class="inbox-ai-option-aside" aria-hidden="true">›</span>
         </button>
         <div class="inbox-ai-loading" id="inbox-ai-loading" hidden>正在生成标题…</div>
       </div>
@@ -185,6 +185,26 @@
         <div class="inbox-ai-preview-foot">
           <span id="inbox-ai-dedup-summary"></span>
           <button type="button" class="nav-pill quit-primary" id="inbox-ai-dedup-accept">采纳</button>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="quit-overlay inbox-ai-overlay" id="inbox-ai-tag-preview" hidden>
+      <div class="quit-card inbox-ai-preview-card inbox-ai-tag-card" role="dialog" aria-modal="true" aria-labelledby="inbox-ai-tag-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="inbox-ai-tag-title">预览标签</div>
+          <button type="button" class="inbox-ai-x" id="inbox-ai-tag-close" aria-label="关闭">×</button>
+        </div>
+        <div class="quit-desc" id="inbox-ai-tag-desc">只使用已有标签。默认全选，去掉不需要的再采纳。</div>
+        <div class="inbox-ai-dedup-banner" id="inbox-ai-tag-banner" hidden>
+          <span id="inbox-ai-tag-banner-text"></span>
+          <button type="button" class="nav-pill quit-primary" id="inbox-ai-tag-banner-go">去设置 ›</button>
+        </div>
+        <div class="inbox-ai-preview-list" id="inbox-ai-tag-list"></div>
+        <div class="inbox-ai-preview-foot">
+          <span id="inbox-ai-tag-summary"></span>
+          <button type="button" class="nav-pill quit-primary" id="inbox-ai-tag-accept">采纳</button>
         </div>
       </div>
     </div>
