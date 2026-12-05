@@ -61,6 +61,12 @@
     return typeof window.isLlmReady === 'function' ? window.isLlmReady() : false;
   }
 
+  async function ensureLlmReady() {
+    if (llmReady()) return true;
+    if (typeof window.syncLlmHint === 'function') await window.syncLlmHint();
+    return llmReady();
+  }
+
   function hideOverlays() {
     menu.hidden = true;
     nollm.hidden = true;
@@ -153,7 +159,7 @@
       showToast({ type: 'warning', title: '请先选择要整理的条目' });
       return;
     }
-    if (!llmReady()) {
+    if (!(await ensureLlmReady())) {
       menu.hidden = true;
       showNoLlm('titles');
       return;
@@ -381,6 +387,7 @@
     menu.hidden = false;
     let result;
     try {
+      await ensureLlmReady();
       result = await api.findInboxDuplicates({ rid, ids, llmReady: llmReady() });
     } catch {
       result = { ok: false };
@@ -552,6 +559,7 @@
     menu.hidden = false;
     let result;
     try {
+      await ensureLlmReady();
       result = await api.suggestInboxTags({ rid, ids, llmReady: llmReady() });
     } catch {
       result = { ok: false };
@@ -654,10 +662,10 @@
     }).catch(() => {});
   }
 
-  function renderInboxOrganizeSettings() {
+  async function renderInboxOrganizeSettings() {
+    await ensureLlmReady();
     $('inbox-organize-prompt-ai').disabled = !llmReady();
     if (!promptDirty) return loadPrompt();
-    return Promise.resolve();
   }
 
   function onOrganizePromptSaved(prompt) {
@@ -731,8 +739,8 @@
     }).catch(() => {});
   });
   promptEl.addEventListener('input', () => { promptDirty = true; promptMsg(''); });
-  $('inbox-organize-prompt-ai').addEventListener('click', () => {
-    if (!llmReady() || typeof window.openPromptAi !== 'function') return;
+  $('inbox-organize-prompt-ai').addEventListener('click', async () => {
+    if (!(await ensureLlmReady()) || typeof window.openPromptAi !== 'function') return;
     window.openPromptAi('organize');
   });
 

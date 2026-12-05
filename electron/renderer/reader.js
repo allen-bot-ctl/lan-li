@@ -800,6 +800,9 @@
   window.closePromptAi = closePromptAi;
   window.openPromptAi = openPromptAi;
   window.isLlmReady = () => llmReady;
+  window.syncLlmHint = syncLlmHint;
+  // 启动时读已保存配置，避免升级重启后整理/打标签误报未配置
+  syncLlmHint();
 
   window.openReaderView = openReaderView;
   window.closeReaderView = closeReaderView;

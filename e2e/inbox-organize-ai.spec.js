@@ -357,3 +357,57 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('已保存 Key 时，升级重启后不打开设置也能整理标题', async () => {
+  test.setTimeout(60000);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lanli-org-ai-persist-e2e-'));
+  const root = path.join(work, 'inbox');
+  const user = path.join(work, 'user');
+  fs.mkdirSync(user, { recursive: true });
+  fs.writeFileSync(path.join(user, 'reader-api-key'), 'sk-e2e-saved\n');
+  const now = Date.now();
+  const id = '20260101-000101-text-a';
+  const dir = path.join(root, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({
+    id, schema: 1, type: 'text', tags: [], title: '构建失败没有弹窗', preview: '日志路径示例',
+    createdAt: new Date(now).toISOString(), createdMs: now, size: 0, ref: 'copy'
+  }));
+  fs.writeFileSync(path.join(dir, 'content.html'), '<p>日志路径示例</p>');
+
+  let app;
+  try {
+    app = await electron.launch({
+      args: process.platform === 'linux' ? ['--no-sandbox', '.'] : ['.'],
+      env: { ...process.env, LANLI_E2E: '1', LANLI_INBOX_DIR: root, LANLI_READER_DIR: user }
+    });
+    const page = await app.firstWindow();
+    await page.waitForSelector('#grid');
+    const hook = async (name, arg) => {
+      for (let i = 0; ; i += 1) {
+        try { return await app.evaluate((_e, a) => globalThis.__lanliTest[a.name](a.arg), { name, arg }); }
+        catch (e) {
+          if (i >= 2 || !/garbage collected/.test(String(e))) throw e;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+    };
+    await hook('showWindow');
+    await hook('readerSetFakeLlm', { map: { '构建失败没有弹窗': '构建失败没有弹窗，附带日志路径' } });
+
+    // 不打开帮阅或设置，直接进整理
+    await hook('openInboxPanel');
+    await expect(page.locator('#inbox-view')).toBeVisible();
+    await page.locator('#inbox-organize-btn').click();
+    await expect(page.locator('#inbox-title')).toHaveText('整理');
+    await page.locator(`.inbox-row[data-id="${id}"] .inbox-row-check`).check();
+    await page.getByRole('button', { name: 'AI 整理', exact: true }).click();
+    await expect(page.locator('#inbox-ai-menu')).toBeVisible();
+    await page.locator('#inbox-ai-titles').click();
+    await expect(page.locator('#inbox-ai-nollm')).toBeHidden();
+    await expect(page.locator('#inbox-ai-preview')).toBeVisible({ timeout: 15000 });
+  } finally {
+    if (app) await app.close();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
