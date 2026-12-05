@@ -150,9 +150,14 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await shot('96-no-selection');
     await closeToast();
 
-    // C3：未配置时已选后出未配置弹窗
+    // 0.1.97 C2：未配置时已选后仍打开菜单；自动整理标题才检查配置
     await row(ids.a).locator('.inbox-row-check').check();
     await ai.click();
+    await expect(page.locator('#inbox-ai-menu')).toBeVisible();
+    await expect(page.locator('#inbox-ai-nollm')).toBeHidden();
+    await expect(page.locator('#inbox-ai-dedup')).toContainText('自动寻找重复收纳');
+    await expect(page.locator('#inbox-ai-dedup')).toContainText('先本地比对，拿不准的再交给大模型');
+    await page.locator('#inbox-ai-titles').click();
     await expect(page.locator('#inbox-ai-nollm')).toBeVisible();
     await expect(page.locator('#inbox-ai-menu')).toBeHidden();
     await expect(page.locator('#inbox-ai-nollm-title')).toHaveText('还没配置大模型');
@@ -226,7 +231,7 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(prompt).toHaveValue(DEFAULT_PROMPT);
     await closeToast();
 
-    // 测试未通过时，已选后仍出未配置弹窗
+    // 测试未通过时，已选后仍打开菜单；点整理标题才出未配置弹窗
     await hook('readerSetFakeLlm', { networkError: true });
     await page.locator('.settings-tab[data-tab="llm"]').click();
     await page.locator('#reader-test').click();
@@ -234,6 +239,8 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await openOrganize();
     await row(ids.a).locator('.inbox-row-check').check();
     await ai.click();
+    await expect(page.locator('#inbox-ai-menu')).toBeVisible();
+    await page.locator('#inbox-ai-titles').click();
     await expect(page.locator('#inbox-ai-nollm')).toBeVisible();
     await page.locator('#inbox-ai-nollm-close').click();
     await expect(page.locator('#inbox-ai-nollm')).toBeHidden();
@@ -260,6 +267,8 @@ test('0.1.96 AI 整理标题：入口、未选、未配置、预览采纳、提�
     await expect(page.locator('#inbox-ai-menu')).toBeVisible();
     await expect(page.locator('#inbox-ai-titles')).toContainText('自动整理标题');
     await expect(page.locator('#inbox-ai-titles')).toContainText('按设置中的提示词，给已选条目生成新标题');
+    await expect(page.locator('#inbox-ai-dedup')).toContainText('自动寻找重复收纳');
+    await expect(page.locator('#inbox-ai-dedup')).toContainText('先本地比对，拿不准的再交给大模型');
     await expect(page.locator('#inbox-ai-tags')).toBeDisabled();
     await expect(page.locator('#inbox-ai-tags')).toContainText('自动打标签');
     await expect(page.locator('#inbox-ai-tags')).toContainText('本版占位，暂不可用');

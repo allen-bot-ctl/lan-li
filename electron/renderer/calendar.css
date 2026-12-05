@@ -1950,3 +1950,23 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .inbox-ai-preview-foot{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:12px;color:var(--muted-strong);}
 .inbox-ai-preview-foot span{flex:1 1 auto;min-width:0;}
 .inbox-ai-preview-foot .quit-primary:disabled{opacity:.45;cursor:default;}
+
+.inbox-ai-dedup-banner{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(255,140,40,.14);color:var(--text);font-size:12px;line-height:16px;}
+.inbox-ai-dedup-banner[hidden]{display:none !important;}
+.inbox-ai-dedup-banner span{flex:1 1 auto;min-width:0;}
+.inbox-ai-dedup-banner .nav-pill{flex:0 0 auto;padding:4px 10px;font-size:12px;}
+.inbox-ai-dedup-group{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--chip);}
+.inbox-ai-dedup-group.is-off{opacity:.55;}
+.inbox-ai-dedup-group.is-failed{opacity:.85;}
+.inbox-ai-dedup-group-head{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;}
+.inbox-ai-dedup-group-title{font-size:12px;font-weight:600;color:var(--text);}
+.inbox-ai-dedup-group-flag{font-size:12px;color:var(--muted);white-space:nowrap;}
+.inbox-ai-dedup-group.is-failed .inbox-ai-dedup-group-flag{color:#d9534f;}
+.inbox-ai-dedup-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--bg, rgba(0,0,0,.12));cursor:pointer;}
+.inbox-ai-dedup-item-label{min-width:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}
+.inbox-ai-dedup-item-time{font-size:12px;color:var(--muted);white-space:nowrap;}
+.inbox-ai-dedup-item-tag{font-size:11px;font-weight:600;padding:2px 6px;border-radius:999px;white-space:nowrap;}
+.inbox-ai-dedup-item-tag.is-keep{background:rgba(60,180,100,.18);color:#3cb464;}
+.inbox-ai-dedup-item-tag.is-drop{background:rgba(217,83,79,.16);color:#d9534f;}
+.inbox-ai-dedup-group.is-off .inbox-ai-dedup-item{cursor:default;}
+

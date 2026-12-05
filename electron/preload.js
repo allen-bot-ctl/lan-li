@@ -121,6 +121,8 @@ contextBridge.exposeInMainWorld('lanli', {
   cancelRewriteInboxOrganizePrompt: (rid) => ipcRenderer.send('inbox:cancelRewriteOrganize', rid),
   organizeInboxTitles: (a) => ipcRenderer.invoke('inbox:organizeTitles', a),
   cancelOrganizeInboxTitles: (rid) => ipcRenderer.send('inbox:cancelOrganizeTitles', rid),
+  findInboxDuplicates: (a) => ipcRenderer.invoke('inbox:findDuplicates', a),
+  cancelFindInboxDuplicates: (rid) => ipcRenderer.send('inbox:cancelFindDuplicates', rid),
   testReaderConfig: (c) => ipcRenderer.invoke('reader:testConfig', c),
   setReaderView: (open) => ipcRenderer.send('reader:viewState', open),
   onReaderChanged: (callback) => { ipcRenderer.on('reader:changed', () => callback()); },

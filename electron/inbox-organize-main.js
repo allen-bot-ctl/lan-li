@@ -1,13 +1,17 @@
 'use strict';
-// 0.1.96 AI 整理标题：主进程 IPC（提示词存取、改写、逐条生成）。Key 复用帮阅配置。
+// 0.1.96 AI 整理标题 + 0.1.97 寻找重复收纳：主进程 IPC。Key 复用帮阅配置。
+const path = require('node:path');
+const fs = require('node:fs');
 const C = require('./reader-core');
 const Org = require('./inbox-organize');
+const Dedup = require('./inbox-dedup');
 const { complete } = require('./reader-llm');
 
 function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, llmFetch, usage }) {
   const prompts = C.createPromptStore({ file: promptFile, defaultPrompt: Org.DEFAULT_ORGANIZE_PROMPT });
   const rewrites = new Map();
   const generations = new Map();
+  const dedupRuns = new Map();
   let e2eRewriteAborts = 0;
 
   function loadEntry(id) {
@@ -24,6 +28,78 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
       try { full = store.get(id); } catch { /* 只用 preview */ }
     }
     return { meta, full };
+  }
+
+  function fingerprint(meta) {
+    if (!meta || meta.archived === true || meta.isDir) return null;
+    const type = meta.type;
+    if (!['text', 'image', 'file', 'link'].includes(type)) return null;
+    const base = {
+      id: meta.id,
+      type,
+      createdAt: meta.createdAt,
+      createdMs: meta.createdMs,
+      label: Dedup.itemLabel(meta),
+      isDir: !!meta.isDir,
+      archived: meta.archived === true
+    };
+    if (type === 'text') {
+      const loaded = loadEntry(meta.id);
+      base.body = Dedup.textBody(loaded?.meta || meta, loaded?.full);
+      return base;
+    }
+    if (type === 'link') {
+      base.url = Dedup.linkUrl(meta);
+      return base;
+    }
+    // image / file：算 sha256；缺失时用 sourcePath+size
+    let filePath = null;
+    let missing = false;
+    try {
+      const got = getStore().get(meta.id);
+      filePath = got.filePath || (got.dir && meta.file ? path.join(got.dir, meta.file) : null);
+      if (type === 'file') missing = !!got.meta.missing;
+      else if (filePath) missing = !fs.existsSync(filePath);
+      else missing = true;
+    } catch {
+      missing = true;
+    }
+    base.missing = missing;
+    base.sourcePath = meta.sourcePath || null;
+    base.size = Number(meta.size) || 0;
+    if (!missing && filePath) {
+      const real = (() => {
+        try { return fs.realpathSync(filePath); } catch { return filePath; }
+      })();
+      base.sha256 = Dedup.fileSha256(real);
+      if (!base.sha256) {
+        base.missing = true;
+        base.sha256 = null;
+      }
+    } else {
+      base.sha256 = null;
+      base.missing = true;
+    }
+    return base;
+  }
+
+  function publicGroup(g, extra = {}) {
+    return {
+      type: g.type,
+      source: g.source,
+      keepId: g.keepId,
+      failed: !!extra.failed,
+      items: (g.items || []).map((it) => ({
+        id: it.id,
+        type: it.type,
+        label: it.label || Dedup.itemLabel(it),
+        createdAt: it.createdAt,
+        createdMs: it.createdMs,
+        body: it.body,
+        url: it.url
+      })),
+      ...extra
+    };
   }
 
   async function rewritePrompt({ rid, prompt, request }) {
@@ -129,6 +205,76 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
     }
   }
 
+  async function findDuplicates({ rid, ids, llmReady }) {
+    const seedIds = Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+    const controller = new AbortController();
+    if (rid != null) dedupRuns.set(rid, controller);
+    try {
+      let metas = [];
+      try { metas = getStore().list() || []; } catch { metas = []; }
+      const items = [];
+      for (const meta of metas) {
+        const fp = fingerprint(meta);
+        if (fp) items.push(fp);
+      }
+      const found = Dedup.findDuplicateGroups({ seedIds, items });
+      const localGroups = found.localGroups.map((g) => publicGroup(g));
+      const pendingLlm = found.llmGroups;
+      const uncertainCount = pendingLlm.length;
+      const wantLlm = !!llmReady && uncertainCount > 0;
+      const cfg = keys.config();
+      const canLlm = wantLlm && !!(cfg && cfg.apiKey);
+
+      let llmGroups = [];
+      let llmFailed = false;
+      let llmSkipped = false;
+
+      if (uncertainCount > 0 && !canLlm) {
+        llmSkipped = true;
+      } else if (canLlm) {
+        try {
+          const raw = await complete({
+            system: Dedup.buildDedupSystem(Dedup.DEFAULT_DEDUP_PROMPT),
+            user: Dedup.buildDedupUser(pendingLlm),
+            configuration: cfg,
+            fetchImpl: llmFetch(),
+            timeoutMs: Dedup.DEDUP_TIMEOUT_MS,
+            signal: controller.signal,
+            reportUsage: usage.record,
+            kind: 'inbox-dedup'
+          });
+          if (controller.signal.aborted) return { ok: false, code: 'cancel' };
+          const verdicts = Dedup.parseDedupResponse(raw, pendingLlm.length);
+          pendingLlm.forEach((g, i) => {
+            const n = i + 1;
+            if (!verdicts.has(n)) {
+              llmGroups.push(publicGroup(g, { failed: true, source: 'llm' }));
+              return;
+            }
+            if (verdicts.get(n)) llmGroups.push(publicGroup(g, { source: 'llm' }));
+          });
+        } catch {
+          if (controller.signal.aborted) return { ok: false, code: 'cancel' };
+          llmFailed = true;
+          llmGroups = pendingLlm.map((g) => publicGroup(g, { failed: true, source: 'llm' }));
+        }
+      }
+
+      const groups = [...localGroups, ...llmGroups];
+      return {
+        ok: true,
+        groups,
+        localCount: localGroups.length,
+        uncertainCount,
+        llmSkipped,
+        llmFailed,
+        needsLlm: uncertainCount > 0 && !canLlm
+      };
+    } finally {
+      if (rid != null) dedupRuns.delete(rid);
+    }
+  }
+
   function register() {
     ipcMain.handle('inbox:getOrganizePrompt', () => ({
       prompt: prompts.get(),
@@ -141,6 +287,8 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
     ipcMain.on('inbox:cancelRewriteOrganize', (_e, rid) => { const c = rewrites.get(rid); if (c) c.abort(); });
     ipcMain.handle('inbox:organizeTitles', (_e, a) => organizeTitles(a || {}));
     ipcMain.on('inbox:cancelOrganizeTitles', (_e, rid) => { const c = generations.get(rid); if (c) c.abort(); });
+    ipcMain.handle('inbox:findDuplicates', (_e, a) => findDuplicates(a || {}));
+    ipcMain.on('inbox:cancelFindDuplicates', (_e, rid) => { const c = dedupRuns.get(rid); if (c) c.abort(); });
   }
 
   return {

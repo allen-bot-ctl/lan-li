@@ -123,6 +123,13 @@
           </span>
           <span class="inbox-ai-option-aside" aria-hidden="true">›</span>
         </button>
+        <button type="button" class="inbox-ai-option" id="inbox-ai-dedup">
+          <span class="inbox-ai-option-text">
+            <span class="inbox-ai-option-title">自动寻找重复收纳</span>
+            <span class="inbox-ai-option-desc">先本地比对，拿不准的再交给大模型</span>
+          </span>
+          <span class="inbox-ai-option-aside" aria-hidden="true">›</span>
+        </button>
         <button type="button" class="inbox-ai-option is-disabled" id="inbox-ai-tags" disabled>
           <span class="inbox-ai-option-text">
             <span class="inbox-ai-option-title">自动打标签</span>
@@ -159,6 +166,25 @@
         <div class="inbox-ai-preview-foot">
           <span id="inbox-ai-preview-summary"></span>
           <button type="button" class="nav-pill quit-primary" id="inbox-ai-preview-accept">采纳</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="quit-overlay inbox-ai-overlay" id="inbox-ai-dedup-preview" hidden>
+      <div class="quit-card inbox-ai-preview-card inbox-ai-dedup-card" role="dialog" aria-modal="true" aria-labelledby="inbox-ai-dedup-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="inbox-ai-dedup-title">预览重复项</div>
+          <button type="button" class="inbox-ai-x" id="inbox-ai-dedup-close" aria-label="关闭">×</button>
+        </div>
+        <div class="quit-desc" id="inbox-ai-dedup-desc">默认保留较早的一条，去掉不删的再采纳。</div>
+        <div class="inbox-ai-dedup-banner" id="inbox-ai-dedup-banner" hidden>
+          <span id="inbox-ai-dedup-banner-text"></span>
+          <button type="button" class="nav-pill" id="inbox-ai-dedup-banner-go">去设置 ›</button>
+        </div>
+        <div class="inbox-ai-preview-list" id="inbox-ai-dedup-list"></div>
+        <div class="inbox-ai-preview-foot">
+          <span id="inbox-ai-dedup-summary"></span>
+          <button type="button" class="nav-pill quit-primary" id="inbox-ai-dedup-accept">采纳</button>
         </div>
       </div>
     </div>
