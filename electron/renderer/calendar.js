@@ -33,7 +33,7 @@ const clockEdit = document.getElementById('clock-edit');
 const clockConvert = document.getElementById('clock-convert');
 const clockConvertOverlay = document.getElementById('clock-convert-overlay');
 const clockConvertInput = document.getElementById('clock-convert-input');
-const clockConvertHelp = document.getElementById('clock-convert-help');
+const clockConvertSource = document.getElementById('clock-convert-source');
 const clockConvertTarget = document.getElementById('clock-convert-target');
 const clockConvertResult = document.getElementById('clock-convert-result');
 const clockConvertClose = document.getElementById('clock-convert-close');
@@ -1106,6 +1106,37 @@ function optionValue(row) {
   return `${row.id}::${row.label}`;
 }
 
+function parseConvertOption(raw) {
+  const value = raw || '';
+  const sep = value.indexOf('::');
+  return {
+    id: sep >= 0 ? value.slice(0, sep) : value,
+    label: sep >= 0 ? value.slice(sep + 2) : value
+  };
+}
+
+function findConvertOption(options, id, label) {
+  if (!id) return null;
+  return options.find((row) => row.id === id && row.label === label)
+    || options.find((row) => row.id === id && row.isLocal)
+    || options.find((row) => row.id === id)
+    || null;
+}
+
+function fillConvertSelect(select, options, selected, relabelCurrent) {
+  select.replaceChildren();
+  for (const row of options) {
+    const option = document.createElement('option');
+    option.value = optionValue(row);
+    option.textContent = relabelCurrent && selected
+      && row.id === selected.id && row.label === selected.label
+      ? `当前时区（${row.label}）`
+      : row.label;
+    select.append(option);
+  }
+  if (selected) select.value = optionValue(selected);
+}
+
 function closeClockConvert() {
   clockConvertOverlay.hidden = true;
   clockConvertResult.hidden = true;
@@ -1117,21 +1148,20 @@ function openClockConvert() {
   clockConvertResult.hidden = true;
   clockConvertResult.textContent = '';
   api.convertClockContext().then((ctx) => {
-    clockConvertHelp.textContent = ctx && ctx.help ? ctx.help : '';
     clockConvertInput.value = ctx && ctx.input ? ctx.input : '';
-    clockConvertTarget.replaceChildren();
     const options = ctx && Array.isArray(ctx.options) ? ctx.options : [];
-    for (const row of options) {
-      const option = document.createElement('option');
-      option.value = optionValue(row);
-      option.textContent = row.label;
-      clockConvertTarget.append(option);
-    }
-    if (ctx && ctx.defaultTargetId) {
-      const def = options.find((row) => row.id === ctx.defaultTargetId && row.label === ctx.defaultTargetLabel)
-        || options.find((row) => row.id === ctx.defaultTargetId);
-      if (def) clockConvertTarget.value = optionValue(def);
-    }
+    const source = findConvertOption(
+      options,
+      ctx && ctx.sourceId,
+      ctx && ctx.sourceLabel
+    );
+    const target = findConvertOption(
+      options,
+      ctx && ctx.defaultTargetId,
+      ctx && ctx.defaultTargetLabel
+    );
+    fillConvertSelect(clockConvertSource, options, source, true);
+    fillConvertSelect(clockConvertTarget, options, target, false);
     clockConvertOverlay.hidden = false;
     clockConvertInput.focus();
     clockConvertInput.select();
@@ -1139,14 +1169,13 @@ function openClockConvert() {
 }
 
 function submitClockConvert() {
-  const raw = clockConvertTarget.value || '';
-  const sep = raw.indexOf('::');
-  const targetId = sep >= 0 ? raw.slice(0, sep) : raw;
-  const targetLabel = sep >= 0 ? raw.slice(sep + 2) : raw;
+  const source = parseConvertOption(clockConvertSource.value);
+  const target = parseConvertOption(clockConvertTarget.value);
   api.convertClock({
     input: clockConvertInput.value,
-    targetId,
-    targetLabel
+    sourceId: source.id,
+    targetId: target.id,
+    targetLabel: target.label
   }).then((result) => {
     if (!result || !result.ok) {
       clockConvertResult.hidden = true;

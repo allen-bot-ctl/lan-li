@@ -70,7 +70,8 @@ const {
   convertWallTime,
   buildConvertZoneOptions,
   defaultConvertTarget,
-  labelForTimeZone
+  labelForTimeZone,
+  isValidTimeZone
 } = require('./world-clocks');
 const { buildTrayMenuTemplate } = require('./settings-menu');
 const { computePanelBounds } = require('./window-layout');
@@ -1079,7 +1080,6 @@ function registerIpc() {
       input: formatClockInputNow(now, sourceId),
       sourceId,
       sourceLabel,
-      help: `按当前时区（${sourceLabel}）理解`,
       options,
       defaultTargetId: def ? def.id : '',
       defaultTargetLabel: def ? def.label : ''
@@ -1090,7 +1090,11 @@ function registerIpc() {
     const now = currentNow();
     const snapshot = currentClockSnapshot(now);
     const local = (snapshot.items || []).find((item) => item.isLocal);
-    const sourceId = local && local.id ? local.id : defaultLocalTimeZone();
+    const defaultSource = local && local.id ? local.id : defaultLocalTimeZone();
+    const requested = payload && typeof payload.sourceId === 'string'
+      ? payload.sourceId.trim()
+      : '';
+    const sourceId = isValidTimeZone(requested) ? requested : defaultSource;
     const input = payload && typeof payload.input === 'string' ? payload.input : '';
     const targetId = payload && typeof payload.targetId === 'string' ? payload.targetId : '';
     const targetLabel = payload && typeof payload.targetLabel === 'string'

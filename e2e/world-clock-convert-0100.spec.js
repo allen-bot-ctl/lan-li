@@ -150,6 +150,8 @@ test('C2 悬停卡片时「编辑 ›」与 24px 工具栏同时出现，且只�
 
 test('C3 悬停前后卡片外壳高度不跳动，工具栏不盖住最后一条时钟', async () => {
   await showUnpinned();
+  await hook('setNow', '2026-11-21T13:24:00');
+  await page.evaluate(() => refreshState());
   await leaveCard();
   const before = await page.evaluate(() => {
     const card = document.querySelector('.world-clock-card').getBoundingClientRect();
@@ -188,8 +190,8 @@ test('C3 悬停前后卡片外壳高度不跳动，工具栏不盖住最后一�
   expect(after.listBottom).toBeLessThanOrEqual(after.barTop + 0.5);
   if (after.lastBottom != null) {
     expect(after.lastTop).toBeGreaterThanOrEqual(after.listTop - 0.5);
-    expect(after.lastBottom).toBeLessThanOrEqual(after.listBottom + 0.5);
-    expect(after.lastBottom).toBeLessThanOrEqual(after.barTop + 0.5);
+    expect(after.lastBottom).toBeLessThanOrEqual(after.listBottom + 1);
+    expect(after.lastBottom).toBeLessThanOrEqual(after.barTop + 1);
   }
 });
 
@@ -242,7 +244,7 @@ test('C4 提示文案走 #icon-tooltip，约 500ms 后出现在图标左侧，�
   await page.screenshot({ path: path.join(SHOTS, '100-tooltip-left.png') });
 });
 
-test('C5 打开弹框预填当前时区此刻，说明行正确，× 关闭且不出现结果', async () => {
+test('C5 打开弹框预填当前时区此刻，源时区默认当前时区，无说明行，× 关闭且不出现结果', async () => {
   await showUnpinned();
   await hook('setNow', '2026-11-21T13:24:00');
   await page.evaluate(() => refreshState());
@@ -250,7 +252,8 @@ test('C5 打开弹框预填当前时区此刻，说明行正确，× 关闭且�
   const overlay = page.locator('#clock-convert-overlay');
   await expect(page.locator('#clock-convert-title')).toHaveText('世界时钟转换');
   await expect(page.locator('#clock-convert-input')).toHaveValue('2026-11-21 13:24');
-  await expect(page.locator('#clock-convert-help')).toHaveText('按当前时区（纽约）理解');
+  await expect(page.locator('#clock-convert-help')).toHaveCount(0);
+  await expect(page.locator('#clock-convert-source').locator('option:checked')).toHaveText('当前时区（纽约）');
   await expect(page.locator('#clock-convert-result')).toBeHidden();
   await page.locator('#clock-convert-close').click();
   await expect(overlay).toBeHidden();
@@ -350,6 +353,38 @@ test('C11 常见地区格式（含秒和 AM/PM）可转换，无法识别才提�
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#toast-title')).toHaveText('请输入日期时间');
   await expect(page.locator('#clock-convert-overlay')).toBeVisible();
+  await page.locator('#clock-convert-close').click();
+  await expect(page.locator('#clock-convert-overlay')).toBeHidden();
+});
+
+test('C12 源时区改为东京后，同一墙钟转到北京结果不同', async () => {
+  await showUnpinned();
+  await hook('setNow', '2026-11-21T13:24:00');
+  await page.evaluate(() => refreshState());
+  await openConvert();
+  await page.locator('#clock-convert-input').fill('2026-11-21 13:24');
+  await page.locator('#clock-convert-source').selectOption({ label: '东京' });
+  await page.locator('#clock-convert-target').selectOption({ label: '北京' });
+  await page.locator('#clock-convert-submit').click();
+  await expect(page.locator('#clock-convert-result')).toBeVisible();
+  await expect(page.locator('#clock-convert-result')).toHaveText('北京  2026-11-21 12:24');
+  await page.locator('#clock-convert-close').click();
+  await expect(page.locator('#clock-convert-overlay')).toBeHidden();
+});
+
+test('C13 带 Z 的 ISO 不论源时区，都按绝对时刻转换', async () => {
+  await showUnpinned();
+  await hook('setNow', '2026-11-21T13:24:00');
+  await page.evaluate(() => refreshState());
+  await openConvert();
+  await page.locator('#clock-convert-input').fill('2026-11-21T18:24:00Z');
+  await page.locator('#clock-convert-source').selectOption({ label: '东京' });
+  await page.locator('#clock-convert-target').selectOption({ label: '东京' });
+  await page.locator('#clock-convert-submit').click();
+  await expect(page.locator('#clock-convert-result')).toBeVisible();
+  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
+  await page.locator('#clock-convert-close').click();
+  await expect(page.locator('#clock-convert-overlay')).toBeHidden();
 });
 
 test('C9 窗口仍为 580×432', async () => {

@@ -257,8 +257,8 @@ main.setupUpdates()
 | `clocks:remove` | `removeClock` | 删除当前时钟或 `{ id }`；若删掉菜单栏显示时区则回退本地并刷新托盘；持久化并返回快照 |
 | `clocks:setMenuBar` | `setMenuBarClock` | `{ id }`（省略时取当前显示时钟）；校验后将其设为菜单栏显示时区，持久化并刷新托盘标题，返回快照；无效/不在列表中为无操作 |
 | `clocks:search` | `searchClocks` | `{ query }`；返回目录 + IANA 回退结果，已添加项带 `added`，由渲染层过滤 |
-| `clocks:convertContext` | `convertClockContext` | 无参数；返回转换框上下文：当前时区此刻的 `input`（`YYYY-MM-DD HH:mm`）、`help`（「按当前时区（{名称}）理解」）、`options`（已添加在前）与默认目标 |
-| `clocks:convert` | `convertClock` | `{ input, targetId, targetLabel? }`；把输入当作当前时区的墙钟时间转到目标时区，返回 `{ ok: true, text }` 或 `{ ok: false, error }`；无效输入由渲染层 toast「请输入日期时间」 |
+| `clocks:convertContext` | `convertClockContext` | 无参数；返回转换框上下文：当前时区此刻的 `input`（`YYYY-MM-DD HH:mm`）、`sourceId` / `sourceLabel`、`options`（已添加在前）与默认目标。源时区下拉把当前时区标成「当前时区（{名称}）」并默认选中。 |
+| `clocks:convert` | `convertClock` | `{ input, sourceId?, targetId, targetLabel? }`；不带时区的输入按 `sourceId`（缺省则当前时区）的墙钟来读，带 Z 或偏移的 ISO 按绝对时刻；转到目标时区后返回 `{ ok: true, text }` 或 `{ ok: false, error }`；无效输入由渲染层 toast「请输入日期时间」 |
 | `pin:toggle` | `togglePin` | 无参数；在内存中切换钉住。取消钉住（或点 ×）时立即隐藏窗口并清回 false，返回 `{ pinned }` |
 | `reader:getQa` | `getReaderQa` | 读取指定文章的本地追问记录，不发起模型请求 |
 | `reader:sendQa` | `sendReaderQa` | 向已配置的模型服务发送该文章的追问；成功后将问答保存到该文章 |

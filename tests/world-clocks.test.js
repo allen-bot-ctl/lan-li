@@ -625,6 +625,28 @@ test('convertWallTime maps New York 2026-11-21 13:24 to Tokyo the next morning',
   assert.deepEqual(result, { ok: true, text: '东京  2026-11-22 03:24' });
 });
 
+test('convertWallTime reads a bare wall clock in the given source zone', () => {
+  assert.deepEqual(
+    convertWallTime('2026-11-21 13:24', 'Asia/Tokyo', 'Asia/Shanghai', '北京'),
+    { ok: true, text: '北京  2026-11-21 12:24' }
+  );
+});
+
+test('convertWallTime treats ISO with Z or offset as an instant regardless of source', () => {
+  assert.deepEqual(
+    convertWallTime('2026-11-21T18:24:00Z', 'Asia/Tokyo', 'Asia/Tokyo', '东京'),
+    { ok: true, text: '东京  2026-11-22 03:24' }
+  );
+  assert.deepEqual(
+    convertWallTime('2026-11-21T18:24:00Z', 'America/New_York', 'Asia/Tokyo', '东京'),
+    { ok: true, text: '东京  2026-11-22 03:24' }
+  );
+  assert.deepEqual(
+    convertWallTime('2026-11-22T03:24:00+09:00', 'America/New_York', 'Asia/Shanghai', '北京'),
+    { ok: true, text: '北京  2026-11-22 02:24' }
+  );
+});
+
 test('convertWallTime returns not ok for unparsable input or invalid zones', () => {
   assert.deepEqual(
     convertWallTime('', 'America/New_York', 'Asia/Tokyo', '东京'),
