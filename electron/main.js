@@ -65,7 +65,12 @@ const {
   normalizeWorldClocks,
   addClock,
   removeClock,
-  searchCatalog
+  searchCatalog,
+  formatClockInputNow,
+  convertWallTime,
+  buildConvertZoneOptions,
+  defaultConvertTarget,
+  labelForTimeZone
 } = require('./world-clocks');
 const { buildTrayMenuTemplate } = require('./settings-menu');
 const { computePanelBounds } = require('./window-layout');
@@ -1060,6 +1065,38 @@ function registerIpc() {
       supportedValuesOf: supportedTimeZones(),
       addedIds: worldClocks.items.map((clock) => clock.id)
     });
+  });
+
+  ipcMain.handle('clocks:convertContext', () => {
+    const now = currentNow();
+    const snapshot = currentClockSnapshot(now);
+    const local = (snapshot.items || []).find((item) => item.isLocal);
+    const sourceId = local && local.id ? local.id : defaultLocalTimeZone();
+    const sourceLabel = labelForTimeZone(sourceId, snapshot.items);
+    const options = buildConvertZoneOptions(snapshot.items);
+    const def = defaultConvertTarget(options);
+    return {
+      input: formatClockInputNow(now, sourceId),
+      sourceId,
+      sourceLabel,
+      help: `按当前时区（${sourceLabel}）理解`,
+      options,
+      defaultTargetId: def ? def.id : '',
+      defaultTargetLabel: def ? def.label : ''
+    };
+  });
+
+  ipcMain.handle('clocks:convert', (_event, payload) => {
+    const now = currentNow();
+    const snapshot = currentClockSnapshot(now);
+    const local = (snapshot.items || []).find((item) => item.isLocal);
+    const sourceId = local && local.id ? local.id : defaultLocalTimeZone();
+    const input = payload && typeof payload.input === 'string' ? payload.input : '';
+    const targetId = payload && typeof payload.targetId === 'string' ? payload.targetId : '';
+    const targetLabel = payload && typeof payload.targetLabel === 'string'
+      ? payload.targetLabel
+      : '';
+    return convertWallTime(input, sourceId, targetId, targetLabel);
   });
 
   ipcMain.on('pointer:enter', () => {

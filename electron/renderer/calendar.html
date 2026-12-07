@@ -209,6 +209,24 @@
       </div>
     </div>
 
+    <div class="quit-overlay" id="clock-convert-overlay" hidden>
+      <div class="quit-card clock-convert-card" role="dialog" aria-modal="true" aria-labelledby="clock-convert-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="clock-convert-title">世界时钟转换</div>
+          <button type="button" class="inbox-ai-x" id="clock-convert-close" aria-label="取消">×</button>
+        </div>
+        <label class="clock-convert-label" for="clock-convert-input">日期时间</label>
+        <input class="clock-convert-input" id="clock-convert-input" type="text" spellcheck="false" autocomplete="off" placeholder="YYYY-MM-DD HH:mm">
+        <div class="clock-convert-help" id="clock-convert-help"></div>
+        <label class="clock-convert-label" for="clock-convert-target">目标时区</label>
+        <select class="clock-convert-select" id="clock-convert-target"></select>
+        <div class="clock-convert-result" id="clock-convert-result" hidden></div>
+        <div class="quit-actions">
+          <button type="button" class="nav-pill quit-primary" id="clock-convert-submit">确定转换</button>
+        </div>
+      </div>
+    </div>
+
     <div class="icon-tooltip" id="icon-tooltip" role="tooltip" hidden>钉住窗口，移开鼠标也不隐藏</div>
 
     <div class="app-body">
@@ -270,6 +288,16 @@
         </div>
         <div class="clock-list" id="clock-list"></div>
         <div class="clock-empty" id="clock-empty" hidden>尚未添加城市</div>
+        <div class="clock-toolbar" id="clock-toolbar">
+          <button class="clock-tool" id="clock-convert" type="button" data-tooltip="世界时钟转换" data-tooltip-place="left" aria-label="世界时钟转换">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+              <circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M8 5.1 V8.05 L10.15 9.35" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12.7 3.2 C13.85 4.55 14.2 6.3 13.55 7.85" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M12.05 2.55 L12.75 3.35 L11.85 3.7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </section>
 
       <button class="card weather-card" id="weather-card" type="button" aria-label="更换天气城市">

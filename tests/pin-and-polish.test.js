@@ -120,7 +120,11 @@ test('C5 钉住按钮有 500ms 页内气泡，文案与定位满足契约', () =
   assert.match(RENDERER, /const ICON_TOOLTIP_PINNED = '取消钉住并关闭';/);
   assert.match(RENDERER, /iconTooltipTimer = setTimeout\(\(\) => \{[\s\S]*?\}, 500\);/);
   // 0.1.27 把图钉移到右上，气泡改为按按钮右缘对齐并钳在窗口内。
-  assert.match(RENDERER, /let left = rect\.right - width;/);
+  // 默认路径仍右对齐；data-tooltip-place="left" 时改到图标左侧。
+  assert.match(RENDERER, /left = rect\.right - width;/);
+  assert.match(RENDERER, /dataset\.tooltipPlace === 'left'/);
+  assert.match(RENDERER, /closest\('\.world-clock-card'\)/);
+  assert.match(RENDERER, /left = hostRect\.left - width - 6;/);
   assert.equal(/let left = rect\.left;/.test(RENDERER), false);
   assert.match(RENDERER, /Math\.min\(left, window\.innerWidth - width - 4\)/);
   assert.match(RENDERER, /button\.addEventListener\('mouseleave', hideIconTooltip\)/);

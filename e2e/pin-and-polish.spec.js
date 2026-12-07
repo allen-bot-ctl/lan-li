@@ -483,17 +483,21 @@ test('C7 月历格子、三张卡与版本行相对 0.1.24 整体下移 32px（0
   });
 
   const ALMANAC_SHRINK = 18 - 29; // 0.1.29 黄历卡去掉干支冲煞行（-18）；0.1.33 签区加分割线、签语两行（+29）
+  // 0.1.100：世界时钟卡去掉底 10px padding，改为常驻 24px 工具栏（净增高 14px）；天气卡随之下移。
+  const CLOCK_TOOLBAR_GROW = 14;
   for (const [name, before] of Object.entries(BASELINE.elements)) {
     const after = measured[name];
-    const shrink = name === 'almanacCard' ? ALMANAC_SHRINK : 0;
+    const shrink = name === 'almanacCard' ? ALMANAC_SHRINK
+      : (name === 'worldClockCard' ? -CLOCK_TOOLBAR_GROW : 0);
     const lift = (name === 'worldClockCard' || name === 'weatherCard') ? ALMANAC_SHRINK : 0;
+    const drop = name === 'weatherCard' ? CLOCK_TOOLBAR_GROW : 0;
     expect(after, name).toBeTruthy();
     expect({
       name,
       x: Math.abs(after.x - before.x) <= 1,
       width: Math.abs(after.width - before.width) <= 1,
       height: Math.abs(after.height - (before.height - shrink)) <= 1,
-      y: Math.abs(after.y - (before.y + 32 - lift)) <= 1
+      y: Math.abs(after.y - (before.y + 32 - lift + drop)) <= 1
     }).toEqual({ name, x: true, width: true, height: true, y: true });
   }
 

@@ -22,7 +22,11 @@ const {
   normalizeWorldClocks,
   addClock,
   removeClock,
-  searchCatalog
+  searchCatalog,
+  parseWallInput,
+  convertWallTime,
+  buildConvertZoneOptions,
+  defaultConvertTarget
 } = require('../electron/world-clocks');
 
 const { isValidMenuTitle } = require('../electron/calendar');
@@ -542,4 +546,93 @@ test('0.1.54 W-C1 本地纽约 11/21 13:24：本地、同天快慢、明天、�
   // 本机过午夜：纽约 11/22 00:00 时北京 13:00 同一天，回到快 13 小时
   assert.equal(t('Asia/Shanghai', ny, instant('2026-11-22T04:59:00Z')), '11/22');
   assert.equal(t('Asia/Shanghai', ny, instant('2026-11-22T05:00:00Z')), '快 13 小时');
+});
+
+test('parseWallInput accepts YYYY-MM-DD HH:mm and rejects invalid values', () => {
+  assert.deepEqual(parseWallInput('2026-11-21 13:24'), {
+    year: 2026, month: 11, day: 21, hour: 13, minute: 24
+  });
+  assert.deepEqual(parseWallInput('  2026-11-21T13:24  '), {
+    year: 2026, month: 11, day: 21, hour: 13, minute: 24
+  });
+  for (const bad of [
+    '',
+    '   ',
+    null,
+    undefined,
+    '2026/11/21 13:24',
+    '2026-11-21 13:24:00',
+    '2026-13-01 00:00',
+    '2026-02-30 12:00',
+    '2026-11-21 24:00',
+    '2026-11-21 13:60',
+    'abc'
+  ]) {
+    assert.equal(parseWallInput(bad), null, String(bad));
+  }
+});
+
+test('convertWallTime maps New York 2026-11-21 13:24 to Tokyo the next morning', () => {
+  const result = convertWallTime(
+    '2026-11-21 13:24',
+    'America/New_York',
+    'Asia/Tokyo',
+    '东京'
+  );
+  assert.deepEqual(result, { ok: true, text: '东京  2026-11-22 03:24' });
+});
+
+test('convertWallTime returns not ok for unparsable input or invalid zones', () => {
+  assert.deepEqual(
+    convertWallTime('', 'America/New_York', 'Asia/Tokyo', '东京'),
+    { ok: false, error: 'invalid' }
+  );
+  assert.deepEqual(
+    convertWallTime('2026-11-21 13:24:00', 'America/New_York', 'Asia/Tokyo', '东京'),
+    { ok: false, error: 'invalid' }
+  );
+  const zone = convertWallTime('2026-11-21 13:24', 'Mars/Olympus', 'Asia/Tokyo', '东京');
+  assert.equal(zone.ok, false);
+  assert.equal(zone.error, 'zone');
+});
+
+test('convertWallTime uses the earlier instant on a fall DST overlap', () => {
+  // 2026-11-01 02:00 EDT → 01:00 EST；01:30 出现两次，取较早的 EDT。
+  const result = convertWallTime(
+    '2026-11-01 01:30',
+    'America/New_York',
+    'UTC',
+    'UTC'
+  );
+  assert.deepEqual(result, { ok: true, text: 'UTC  2026-11-01 05:30' });
+});
+
+test('convertWallTime jumps to the next legal instant across a spring DST gap', () => {
+  // 2026-03-08 02:00 EST → 03:00 EDT；02:30 不存在，取下一合法时刻 03:00 EDT。
+  const result = convertWallTime(
+    '2026-03-08 02:30',
+    'America/New_York',
+    'UTC',
+    'UTC'
+  );
+  assert.deepEqual(result, { ok: true, text: 'UTC  2026-03-08 07:00' });
+});
+
+test('buildConvertZoneOptions puts added clocks first and defaultConvertTarget skips the local zone', () => {
+  const added = [
+    { id: 'America/New_York', label: '纽约', isLocal: true },
+    { id: 'Asia/Tokyo', label: '东京', isLocal: false }
+  ];
+  const catalog = [
+    { id: 'Asia/Shanghai', label: '北京' },
+    { id: 'Asia/Tokyo', label: '东京' },
+    { id: 'America/New_York', label: '纽约' }
+  ];
+  const options = buildConvertZoneOptions(added, catalog);
+  assert.deepEqual(options.map((row) => row.label), ['纽约', '东京', '北京']);
+  assert.equal(options[0].added, true);
+  assert.equal(options[1].added, true);
+  assert.equal(options[2].added, false);
+  const def = defaultConvertTarget(options);
+  assert.equal(def && def.label, '东京');
 });

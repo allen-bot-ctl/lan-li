@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('lanli', {
   setHotkey: (kind, accelerator) => ipcRenderer.invoke('settings:setHotkey', { kind, accelerator }),
   setSettingsView: (open) => ipcRenderer.send('settings:viewState', open),
   searchClocks: (payload) => ipcRenderer.invoke('clocks:search', payload),
+  convertClockContext: () => ipcRenderer.invoke('clocks:convertContext'),
+  convertClock: (payload) => ipcRenderer.invoke('clocks:convert', payload),
   getWeather: () => ipcRenderer.invoke('weather:get'),
   refreshWeather: () => ipcRenderer.invoke('weather:refresh'),
   searchCity: (query) => ipcRenderer.invoke('weather:searchCity', query),

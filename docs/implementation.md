@@ -133,10 +133,11 @@ ${M}月${D}日 ${HH}:${mm}:${ss}
 - `calendar:onTick` 每秒发送 `{ almanac, clocks }`（窗口可见时），`clocks` 与菜单栏标题都按当前时刻重新计算。
 - 右栏「世界时钟」卡片常驻列出全部城市：城市名、相对时区小字、右侧 `HH:mm`；菜单栏显示中的城市带橙色「菜单栏」标签。`‹`/`›`、圆点、`+`/`×` 与滑动手势都已移除。
 - 标题右侧「编辑 ›」默认占位隐藏，仅在 `.world-clock-card:hover` 或 `:focus-within` 时显示；点击后打开编辑面板（覆盖整个面板的居中浮层）：上方搜索框沿用 `clocks:search`，下方列出已添加城市；每行「设为菜单栏」经 `clocks:setMenuBar` 持久化并立即刷新托盘标题，当前项禁用；「移除」经 `clocks:remove`，删除当前菜单栏时区时回退本地。
+- 0.1.100：卡片内部底部常驻预留 24px 工具栏（列表可视高度相应缩短为 100px，外壳高度不跳动），仅悬停或聚焦时显示。本版只有「世界时钟转换」一个图标，提示走现有 `#icon-tooltip`（约 500ms，卡片靠右时在图标左侧）。点击后弹出转换框：输入按当前时区理解，目标下拉复用添加列表且已添加项在前，经 `clocks:convertContext` / `clocks:convert` 换算，结果留在框内。
 - 编辑面板的搜索结果在面板内滚动，已添加的时区直接过滤，不再显示「已添加」行；搜索框为空时不显示「没有匹配的时区」，只有输入内容且无结果时才显示。添加后不关闭面板，列表与搜索结果同步刷新。面板不新建窗口、不调用系统对话框、无网络、无定位。
 - 空列表显示「尚未添加城市」。`buildAlmanac` / `buildCells` / `isToday` 仍按系统本地时间，不受菜单栏显示时区影响。
 
-**测试**：`tests/world-clocks.test.js`（城市/别名/IANA 回退搜索、重复 id、共享时区标签、DST 冬夏墙上时间、半小时时区、UTC、`HH:mm` 格式化、相对时差「今天/昨天/明天 · ±N 小时」、列表增删/清洗、首次默认 vs 显式空列表）。
+**测试**：`tests/world-clocks.test.js`（城市/别名/IANA 回退搜索、重复 id、共享时区标签、DST 冬夏墙上时间、半小时时区、UTC、`HH:mm` 格式化、相对时差「今天/昨天/明天 · ±N 小时」、列表增删/清洗、首次默认 vs 显式空列表、墙钟解析与转换含固定纽约→东京用例与 DST 重叠/空隙）。端到端见 `e2e/world-clock-convert-0100.spec.js`（C1–C9）。
 
 ## 3. 托盘与窗口（`electron/main.js`）
 
@@ -256,6 +257,8 @@ main.setupUpdates()
 | `clocks:remove` | `removeClock` | 删除当前时钟或 `{ id }`；若删掉菜单栏显示时区则回退本地并刷新托盘；持久化并返回快照 |
 | `clocks:setMenuBar` | `setMenuBarClock` | `{ id }`（省略时取当前显示时钟）；校验后将其设为菜单栏显示时区，持久化并刷新托盘标题，返回快照；无效/不在列表中为无操作 |
 | `clocks:search` | `searchClocks` | `{ query }`；返回目录 + IANA 回退结果，已添加项带 `added`，由渲染层过滤 |
+| `clocks:convertContext` | `convertClockContext` | 无参数；返回转换框上下文：当前时区此刻的 `input`（`YYYY-MM-DD HH:mm`）、`help`（「按当前时区（{名称}）理解」）、`options`（已添加在前）与默认目标 |
+| `clocks:convert` | `convertClock` | `{ input, targetId, targetLabel? }`；把输入当作当前时区的墙钟时间转到目标时区，返回 `{ ok: true, text }` 或 `{ ok: false, error }`；无效输入由渲染层 toast「请输入日期时间」 |
 | `pin:toggle` | `togglePin` | 无参数；在内存中切换钉住。取消钉住（或点 ×）时立即隐藏窗口并清回 false，返回 `{ pinned }` |
 | `reader:getQa` | `getReaderQa` | 读取指定文章的本地追问记录，不发起模型请求 |
 | `reader:sendQa` | `sendReaderQa` | 向已配置的模型服务发送该文章的追问；成功后将问答保存到该文章 |

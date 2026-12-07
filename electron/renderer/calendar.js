@@ -30,6 +30,14 @@ let drawnFor = '';
 const clockList = document.getElementById('clock-list');
 const clockEmpty = document.getElementById('clock-empty');
 const clockEdit = document.getElementById('clock-edit');
+const clockConvert = document.getElementById('clock-convert');
+const clockConvertOverlay = document.getElementById('clock-convert-overlay');
+const clockConvertInput = document.getElementById('clock-convert-input');
+const clockConvertHelp = document.getElementById('clock-convert-help');
+const clockConvertTarget = document.getElementById('clock-convert-target');
+const clockConvertResult = document.getElementById('clock-convert-result');
+const clockConvertClose = document.getElementById('clock-convert-close');
+const clockConvertSubmit = document.getElementById('clock-convert-submit');
 const clockPicker = document.getElementById('clock-picker');
 const clockSearch = document.getElementById('clock-search');
 const clockSearchResults = document.getElementById('clock-search-results');
@@ -610,11 +618,23 @@ function showIconTooltip(button) {
   const width = iconTooltip.offsetWidth;
   const height = iconTooltip.offsetHeight;
 
-  let left = rect.right - width;
-  left = Math.max(4, Math.min(left, window.innerWidth - width - 4));
-  let top = rect.bottom + 6;
-  if (button.dataset.tooltipPlace === 'above' || top + height > window.innerHeight - 4) {
-    top = Math.max(4, rect.top - height - 6);
+  let left;
+  let top;
+  if (button.dataset.tooltipPlace === 'left') {
+    // 锚在卡片左缘外侧，避免挡到列表里的时钟名称或时刻。
+    const host = button.closest('.world-clock-card') || button;
+    const hostRect = host.getBoundingClientRect();
+    left = hostRect.left - width - 6;
+    top = rect.top + (rect.height - height) / 2;
+    left = Math.max(4, Math.min(left, window.innerWidth - width - 4));
+    top = Math.max(4, Math.min(top, window.innerHeight - height - 4));
+  } else {
+    left = rect.right - width;
+    left = Math.max(4, Math.min(left, window.innerWidth - width - 4));
+    top = rect.bottom + 6;
+    if (button.dataset.tooltipPlace === 'above' || top + height > window.innerHeight - 4) {
+      top = Math.max(4, rect.top - height - 6);
+    }
   }
 
   iconTooltip.style.left = `${Math.round(left)}px`;
@@ -1080,6 +1100,95 @@ api.onPinState((payload) => renderPin(payload && payload.pinned));
 
 clockEdit.addEventListener('click', () => {
   openClockEditor();
+});
+
+function optionValue(row) {
+  return `${row.id}::${row.label}`;
+}
+
+function closeClockConvert() {
+  clockConvertOverlay.hidden = true;
+  clockConvertResult.hidden = true;
+  clockConvertResult.textContent = '';
+}
+
+function openClockConvert() {
+  hideIconTooltip();
+  clockConvertResult.hidden = true;
+  clockConvertResult.textContent = '';
+  api.convertClockContext().then((ctx) => {
+    clockConvertHelp.textContent = ctx && ctx.help ? ctx.help : '';
+    clockConvertInput.value = ctx && ctx.input ? ctx.input : '';
+    clockConvertTarget.replaceChildren();
+    const options = ctx && Array.isArray(ctx.options) ? ctx.options : [];
+    for (const row of options) {
+      const option = document.createElement('option');
+      option.value = optionValue(row);
+      option.textContent = row.label;
+      clockConvertTarget.append(option);
+    }
+    if (ctx && ctx.defaultTargetId) {
+      const def = options.find((row) => row.id === ctx.defaultTargetId && row.label === ctx.defaultTargetLabel)
+        || options.find((row) => row.id === ctx.defaultTargetId);
+      if (def) clockConvertTarget.value = optionValue(def);
+    }
+    clockConvertOverlay.hidden = false;
+    clockConvertInput.focus();
+    clockConvertInput.select();
+  }).catch(() => {});
+}
+
+function submitClockConvert() {
+  const raw = clockConvertTarget.value || '';
+  const sep = raw.indexOf('::');
+  const targetId = sep >= 0 ? raw.slice(0, sep) : raw;
+  const targetLabel = sep >= 0 ? raw.slice(sep + 2) : raw;
+  api.convertClock({
+    input: clockConvertInput.value,
+    targetId,
+    targetLabel
+  }).then((result) => {
+    if (!result || !result.ok) {
+      clockConvertResult.hidden = true;
+      clockConvertResult.textContent = '';
+      showToast({ type: 'warning', title: '请输入日期时间' });
+      return;
+    }
+    clockConvertResult.textContent = result.text;
+    clockConvertResult.hidden = false;
+  }).catch(() => {
+    clockConvertResult.hidden = true;
+    clockConvertResult.textContent = '';
+    showToast({ type: 'warning', title: '请输入日期时间' });
+  });
+}
+
+clockConvert.addEventListener('click', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  openClockConvert();
+});
+
+clockConvertClose.addEventListener('click', closeClockConvert);
+
+clockConvertSubmit.addEventListener('click', submitClockConvert);
+
+clockConvertInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    submitClockConvert();
+  }
+});
+
+clockConvertOverlay.addEventListener('click', (event) => {
+  if (event.target === clockConvertOverlay) closeClockConvert();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !clockConvertOverlay.hidden) {
+    event.preventDefault();
+    closeClockConvert();
+  }
 });
 
 clockPickerClose.addEventListener('click', () => {

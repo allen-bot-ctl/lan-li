@@ -144,10 +144,14 @@ test('C4 功能图标气泡在按钮下方右对齐并钳在窗口内，交互�
   assert.match(RENDERER, /const ICON_TOOLTIP_PINNED = '取消钉住并关闭';/);
   assert.match(RENDERER, /const ICON_TOOLTIP_CHECK = '检查更新';/);
   assert.match(RENDERER, /iconTooltipTimer = setTimeout\(\(\) => \{[\s\S]*?\}, 500\);/);
-  assert.match(RENDERER, /let left = rect\.right - width;/);
+  // 默认路径仍右对齐；data-tooltip-place="left" 时改到图标左侧。
+  assert.match(RENDERER, /left = rect\.right - width;/);
+  assert.match(RENDERER, /dataset\.tooltipPlace === 'left'/);
+  assert.match(RENDERER, /closest\('\.world-clock-card'\)/);
+  assert.match(RENDERER, /left = hostRect\.left - width - 6;/);
   assert.equal(/let left = rect\.left;/.test(RENDERER), false);
   assert.match(RENDERER, /Math\.min\(left, window\.innerWidth - width - 4\)/);
-  assert.match(RENDERER, /let top = rect\.bottom \+ 6;/);
+  assert.match(RENDERER, /top = rect\.bottom \+ 6;/);
   assert.match(RENDERER, /watchIconTooltip\(pinButton\);/);
   assert.match(RENDERER, /watchIconTooltip\(checkUpdate\);/);
   assert.match(RENDERER, /button\.addEventListener\('mouseleave', hideIconTooltip\)/);

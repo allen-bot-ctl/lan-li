@@ -620,6 +620,8 @@ select {
 .almanac-card:focus-within #almanac-customize,
 .world-clock-card:hover #clock-edit,
 .world-clock-card:focus-within #clock-edit,
+.world-clock-card:hover .clock-toolbar,
+.world-clock-card:focus-within .clock-toolbar,
 .weather-card:hover .weather-change,
 .weather-card:focus-visible .weather-change {
   opacity: 1;
@@ -794,11 +796,14 @@ select {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  position: relative;
+  padding-bottom: 0;
+  overflow: hidden;
 }
 
 .clock-list {
   min-height: 0;
-  max-height: 138px;
+  max-height: 100px;
   margin: 0 -2px;
   padding: 0 2px;
   overflow-y: auto;
@@ -1984,3 +1989,101 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .inbox-ai-tag-chip.is-suggest{color:var(--text);background:rgba(255,140,40,.16);}
 .inbox-ai-tag-chip input{margin:0;}
 .inbox-ai-tag-banner[hidden]{display:none !important;}
+
+/* 0.1.100：世界时钟底部 24px 工具栏，始终占位，仅悬停/聚焦时显示。 */
+.clock-toolbar {
+  flex: 0 0 24px;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border-top: 1px solid var(--pane-line);
+  border-radius: 0 0 16px 16px;
+  background: rgba(0, 0, 0, 0.045);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  .clock-toolbar {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.clock-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-strong);
+  cursor: pointer;
+}
+
+.clock-tool:hover,
+.clock-tool:focus-visible {
+  background: var(--chip);
+  color: var(--text);
+}
+
+.clock-convert-card {
+  width: 300px;
+  max-width: calc(100% - 40px);
+  padding: 16px 16px 14px;
+}
+
+.clock-convert-label {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.clock-convert-input,
+.clock-convert-select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.clock-convert-input:focus,
+.clock-convert-select:focus {
+  border-color: var(--muted-strong);
+}
+
+.clock-convert-help {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.clock-convert-result {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(60, 180, 100, 0.16);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.clock-convert-result[hidden] {
+  display: none;
+}

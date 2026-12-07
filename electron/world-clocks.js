@@ -498,6 +498,140 @@ function searchCatalog(query, options) {
   return matches;
 }
 
+
+const WALL_INPUT_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/;
+
+function parseWallInput(text) {
+  if (typeof text !== 'string') return null;
+  const match = text.trim().match(WALL_INPUT_RE);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day, hour, minute };
+}
+
+function formatWallStamp(parts) {
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)} ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+}
+
+function formatClockInputNow(now, timeZone) {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) return '';
+  if (!isValidTimeZone(timeZone)) return '';
+  return formatWallStamp(zonedParts(now, timeZone));
+}
+
+function partsMatchWall(parts, wall) {
+  return parts.year === wall.year &&
+    parts.month === wall.month &&
+    parts.day === wall.day &&
+    parts.hour === wall.hour &&
+    parts.minute === wall.minute;
+}
+
+function wallToInstant(timeZone, wall) {
+  const want = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, 0);
+  const offsets = new Set();
+  for (const hours of [-12, -8, -4, -2, -1, 0, 1, 2, 4, 8, 12]) {
+    offsets.add(offsetMinutesAt(new Date(want + hours * 3600000), timeZone));
+  }
+
+  const matches = [];
+  for (const offset of offsets) {
+    const instant = want - offset * 60000;
+    const at = new Date(instant);
+    if (offsetMinutesAt(at, timeZone) !== offset) continue;
+    if (partsMatchWall(zonedParts(at, timeZone), wall)) matches.push(instant);
+  }
+  if (matches.length > 0) return new Date(Math.min(...matches));
+
+  // Spring gap (or other missing wall time): first legal instant at or after
+  // the requested wall clock. Only used when no exact match exists, so the
+  // fall-back overlap (where wall times repeat and the key is not monotonic)
+  // does not go through this search.
+  let lo = want - 14 * 3600000;
+  let hi = want + 14 * 3600000;
+  const wallKey = (ts) => {
+    const parts = zonedParts(new Date(ts), timeZone);
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  };
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (wallKey(mid) >= want) hi = mid;
+    else lo = mid + 1;
+  }
+  return new Date(hi);
+}
+
+function convertWallTime(input, sourceTimeZone, targetTimeZone, targetLabel) {
+  const wall = parseWallInput(input);
+  if (!wall) return { ok: false, error: 'invalid' };
+  if (!isValidTimeZone(sourceTimeZone) || !isValidTimeZone(targetTimeZone)) {
+    return { ok: false, error: 'zone' };
+  }
+  const instant = wallToInstant(sourceTimeZone, wall);
+  const label = typeof targetLabel === 'string' && targetLabel.trim()
+    ? targetLabel.trim()
+    : targetTimeZone;
+  return {
+    ok: true,
+    text: `${label}  ${formatWallStamp(zonedParts(instant, targetTimeZone))}`
+  };
+}
+
+function buildConvertZoneOptions(addedItems, catalog) {
+  const list = Array.isArray(catalog) ? catalog : CITY_CATALOG;
+  const options = [];
+  const seen = new Set();
+  for (const item of Array.isArray(addedItems) ? addedItems : []) {
+    if (!item || typeof item.id !== 'string') continue;
+    const label = typeof item.label === 'string' && item.label.trim()
+      ? item.label.trim()
+      : item.id;
+    const key = `${item.id}\0${label}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({
+      id: item.id,
+      label,
+      added: true,
+      isLocal: Boolean(item.isLocal)
+    });
+  }
+  for (const entry of list) {
+    const key = `${entry.id}\0${entry.label}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ id: entry.id, label: entry.label, added: false, isLocal: false });
+  }
+  return options;
+}
+
+function defaultConvertTarget(options) {
+  const rows = Array.isArray(options) ? options : [];
+  return rows.find((row) => row.added && !row.isLocal) || rows[0] || null;
+}
+
+function labelForTimeZone(id, items, catalog) {
+  const added = Array.isArray(items) ? items : [];
+  const hit = added.find((item) => item && sameTimeZone(item.id, id));
+  if (hit && hit.label) return hit.label;
+  const list = Array.isArray(catalog) ? catalog : CITY_CATALOG;
+  const entry = list.find((row) => sameTimeZone(row.id, id));
+  return entry ? entry.label : id;
+}
+
 module.exports = {
   WEEKDAY_NAMES,
   DEFAULT_WORLD_CLOCK,
@@ -524,5 +658,11 @@ module.exports = {
   normalizeWorldClocks,
   addClock,
   removeClock,
-  searchCatalog
+  searchCatalog,
+  parseWallInput,
+  formatClockInputNow,
+  convertWallTime,
+  buildConvertZoneOptions,
+  defaultConvertTarget,
+  labelForTimeZone
 };
