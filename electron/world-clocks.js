@@ -499,17 +499,38 @@ function searchCatalog(query, options) {
 }
 
 
-const WALL_INPUT_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/;
+const MONTH_NAME = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+  '一月': 1, '二月': 2, '三月': 3, '四月': 4, '五月': 5, '六月': 6,
+  '七月': 7, '八月': 8, '九月': 9, '十月': 10, '十一月': 11, '十二月': 12
+};
 
-function parseWallInput(text) {
-  if (typeof text !== 'string') return null;
-  const match = text.trim().match(WALL_INPUT_RE);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
+function makeWall(year, month, day, hour, minute) {
+  year = Number(year);
+  month = Number(month);
+  day = Number(day);
+  hour = Number(hour);
+  minute = Number(minute);
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute)
+  ) {
+    return null;
+  }
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
   const probe = new Date(Date.UTC(year, month - 1, day, hour, minute));
   if (
@@ -520,6 +541,133 @@ function parseWallInput(text) {
     return null;
   }
   return { year, month, day, hour, minute };
+}
+
+function hourFromMeridiem(hour, mer) {
+  const h = Number(hour);
+  if (!Number.isInteger(h) || h < 0 || h > 23) return null;
+  const tag = String(mer || '').trim().toLowerCase().replace(/\./g, '');
+  if (!tag) return h;
+  if (h < 1 || h > 12) return null;
+  if (tag === 'pm' || tag === 'p' || tag === '下午' || tag === '午后') {
+    return h === 12 ? 12 : h + 12;
+  }
+  if (tag === 'am' || tag === 'a' || tag === '上午' || tag === '凌晨') {
+    return h === 12 ? 0 : h;
+  }
+  return null;
+}
+
+function isMonthDayTimeZone(timeZone) {
+  const id = (timeZone && isValidTimeZone(timeZone) && canonicalTimeZone(timeZone)) || String(timeZone || '');
+  if (id.startsWith('US/')) return true;
+  if (
+    id === 'Pacific/Honolulu' ||
+    id === 'Pacific/Johnston' ||
+    id === 'Pacific/Pago_Pago' ||
+    id === 'America/Puerto_Rico' ||
+    id === 'America/St_Thomas' ||
+    id === 'America/Virgin'
+  ) {
+    return true;
+  }
+  if (
+    id.startsWith('America/Indiana/') ||
+    id.startsWith('America/Kentucky/') ||
+    id.startsWith('America/North_Dakota/')
+  ) {
+    return true;
+  }
+  const usCities = new Set([
+    'New_York', 'Chicago', 'Denver', 'Los_Angeles', 'Phoenix', 'Anchorage', 'Adak',
+    'Boise', 'Detroit', 'Menominee', 'Juneau', 'Sitka', 'Yakutat', 'Nome', 'Metlakatla'
+  ]);
+  return id.startsWith('America/') && usCities.has(id.slice('America/'.length));
+}
+
+function numericMonthDay(first, second, timeZone) {
+  const a = Number(first);
+  const b = Number(second);
+  if (a > 12 && b <= 12) return { month: b, day: a };
+  if (b > 12 && a <= 12) return { month: a, day: b };
+  if (isMonthDayTimeZone(timeZone)) return { month: a, day: b };
+  return { month: b, day: a };
+}
+
+function normalizeWallInput(text, timeZone) {
+  if (typeof text !== 'string') return null;
+  const raw = text
+    .trim()
+    .replace(/[\u00a0\u202f\u2009\u2007\u2060]/g, ' ')
+    .replace(/,/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!raw) return null;
+
+  // 1. ISO with Z or offset: interpret the instant in the source zone.
+  let match = raw.match(
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})$/i
+  );
+  if (match && isValidTimeZone(timeZone)) {
+    const instant = new Date(match[0]);
+    if (!Number.isNaN(instant.getTime())) {
+      const parts = zonedParts(instant, timeZone);
+      return makeWall(parts.year, parts.month, parts.day, parts.hour, parts.minute);
+    }
+  }
+
+  // 2. Unambiguous year-first: ISO / YYYY-MM-DD[ HH:mm[:ss]] / YYYY/MM/DD / YYYY.MM.DD
+  match = raw.match(
+    /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:\s*(am|pm|a|p|上午|下午|凌晨|午后))?)?$/i
+  );
+  if (match) {
+    const hour = match[4] == null ? 0 : hourFromMeridiem(match[4], match[6] || '');
+    const minute = match[5] == null ? 0 : Number(match[5]);
+    if (hour == null) return null;
+    return makeWall(match[1], match[2], match[3], hour, minute);
+  }
+
+  // 3. Chinese year-month-day, time optional.
+  match = raw.match(
+    /^(\d{4})年(\d{1,2})月(\d{1,2})[日号]?(?:\s*(\d{1,2})[点时:](\d{2})(?:分|:\d{2})?\s*(am|pm|上午|下午|凌晨|午后)?)?$/i
+  );
+  if (match) {
+    const hour = match[4] == null ? 0 : hourFromMeridiem(match[4], match[6] || '');
+    const minute = match[5] == null ? 0 : Number(match[5]);
+    if (hour == null) return null;
+    return makeWall(match[1], match[2], match[3], hour, minute);
+  }
+
+  // 4. Regional forms with optional seconds and AM/PM. Ambiguous D/M vs M/D
+  // uses the source timezone's habit (New York month/day, Beijing/Tokyo day/month).
+  match = raw.match(
+    /^([A-Za-z\u4e00-\u9fff]+)\s+(\d{1,2})\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(am|pm|a|p|上午|下午|凌晨|午后)?)?$/i
+  );
+  if (match) {
+    const month = MONTH_NAME[match[1].toLowerCase()] || MONTH_NAME[match[1]];
+    if (!month) return null;
+    const hour = match[4] == null ? 0 : hourFromMeridiem(match[4], match[6] || '');
+    const minute = match[5] == null ? 0 : Number(match[5]);
+    if (hour == null) return null;
+    return makeWall(match[3], month, match[2], hour, minute);
+  }
+
+  match = raw.match(
+    /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(am|pm|a|p|上午|下午|凌晨|午后)?)?$/i
+  );
+  if (match) {
+    const parts = numericMonthDay(match[1], match[2], timeZone);
+    const hour = match[4] == null ? 0 : hourFromMeridiem(match[4], match[6] || '');
+    const minute = match[5] == null ? 0 : Number(match[5]);
+    if (hour == null) return null;
+    return makeWall(match[3], parts.month, parts.day, hour, minute);
+  }
+
+  return null;
+}
+
+function parseWallInput(text, timeZone) {
+  return normalizeWallInput(text, timeZone);
 }
 
 function formatWallStamp(parts) {
@@ -575,7 +723,7 @@ function wallToInstant(timeZone, wall) {
 }
 
 function convertWallTime(input, sourceTimeZone, targetTimeZone, targetLabel) {
-  const wall = parseWallInput(input);
+  const wall = parseWallInput(input, sourceTimeZone);
   if (!wall) return { ok: false, error: 'invalid' };
   if (!isValidTimeZone(sourceTimeZone) || !isValidTimeZone(targetTimeZone)) {
     return { ok: false, error: 'zone' };
@@ -660,6 +808,7 @@ module.exports = {
   removeClock,
   searchCatalog,
   parseWallInput,
+  normalizeWallInput,
   formatClockInputNow,
   convertWallTime,
   buildConvertZoneOptions,

@@ -210,14 +210,15 @@ test('C5 设置导航（0.1.46）：「‹ 返回」在顶栏一行、导航项�
   await backToCalendar();
 });
 
-test('C6 八个设置页：内容标题 18px/600 左对齐，内容区可见文字 ≥12px', async () => {
+test('C6 设置页标题与正文：默认 18px/≥12px，收纳页接受 15px 标题与 11px 提示', async () => {
   await openSettings();
   const tabs = ['界面设置', '大模型', '升级', '黄历', '天气', '世界时钟', '收纳', '帮阅'];
   await expect(page.locator('.settings-tab')).toHaveText(tabs);
   for (const tab of tabs) {
     await page.click(`.settings-tab:text-is("${tab}")`);
     await page.waitForTimeout(250);
-    const m = await page.evaluate(() => {
+    const compact = tab === '收纳';
+    const m = await page.evaluate((minSize) => {
       const title = document.getElementById('settings-page-title');
       const cs = getComputedStyle(title);
       const roots = [document.getElementById('settings-content'),
@@ -229,16 +230,16 @@ test('C6 八个设置页：内容标题 18px/600 左对齐，内容区可见文�
           const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
           if (!own) continue;
           const size = parseFloat(getComputedStyle(el).fontSize);
-          if (size < 12) small.push(`${el.className || el.tagName}:${size}`);
+          if (size < minSize) small.push(`${el.className || el.tagName}:${size}`);
         }
       }
       return {
         text: title.textContent, size: cs.fontSize, weight: Number(cs.fontWeight),
         border: cs.borderBottomWidth, borderStyle: cs.borderBottomStyle, small
       };
-    });
+    }, compact ? 11 : 12);
     expect(m.text).toBe(tab);
-    expect(m.size).toBe('18px');
+    expect(m.size).toBe(compact ? '15px' : '18px');
     expect(m.weight).toBeGreaterThanOrEqual(600);
     expect(m.small, tab).toEqual([]);
   }

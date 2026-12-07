@@ -170,10 +170,12 @@ test('C3 悬停前后卡片外壳高度不跳动，工具栏不盖住最后一�
       width: card.width,
       top: card.top,
       bottom: card.bottom,
+      listTop: list.top,
       listBottom: list.bottom,
       barTop: bar.top,
       barHeight: bar.height,
-      lastVisibleBottom: lastBox ? Math.min(lastBox.bottom, list.bottom) : null
+      lastTop: lastBox ? lastBox.top : null,
+      lastBottom: lastBox ? lastBox.bottom : null
     };
   });
   const winAfter = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
@@ -184,8 +186,10 @@ test('C3 悬停前后卡片外壳高度不跳动，工具栏不盖住最后一�
   expect(winAfter).toEqual({ w: 580, h: 432 });
   expect(after.barHeight).toBeCloseTo(24, 0);
   expect(after.listBottom).toBeLessThanOrEqual(after.barTop + 0.5);
-  if (after.lastVisibleBottom != null) {
-    expect(after.lastVisibleBottom).toBeLessThanOrEqual(after.barTop + 0.5);
+  if (after.lastBottom != null) {
+    expect(after.lastTop).toBeGreaterThanOrEqual(after.listTop - 0.5);
+    expect(after.lastBottom).toBeLessThanOrEqual(after.listBottom + 0.5);
+    expect(after.lastBottom).toBeLessThanOrEqual(after.barTop + 0.5);
   }
 });
 
@@ -311,6 +315,41 @@ test('C8 清空输入再转换：弹框不关，无结果行，toast「请输入
   await expect(page.locator('#toast-title')).toHaveText('请输入日期时间');
   await page.locator('#clock-convert-close').click();
   await expect(overlay).toBeHidden();
+});
+
+test('C10 打开后不改预填即可转换成功，结果为东京次日 03:24', async () => {
+  await showUnpinned();
+  await hook('setNow', '2026-11-21T13:24:00');
+  await page.evaluate(() => refreshState());
+  await openConvert();
+  await expect(page.locator('#clock-convert-input')).toHaveValue('2026-11-21 13:24');
+  await page.locator('#clock-convert-target').selectOption({ label: '东京' });
+  await page.locator('#clock-convert-submit').click();
+  await expect(page.locator('#clock-convert-result')).toBeVisible();
+  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
+  await expect(page.locator('#clock-convert-overlay')).toBeVisible();
+  await page.locator('#clock-convert-close').click();
+  await expect(page.locator('#clock-convert-overlay')).toBeHidden();
+});
+
+test('C11 常见地区格式（含秒和 AM/PM）可转换，无法识别才提示', async () => {
+  await showUnpinned();
+  const leftover = page.locator('#clock-convert-overlay');
+  if (await leftover.isVisible()) {
+    await page.locator('#clock-convert-close').click();
+    await expect(leftover).toBeHidden();
+  }
+  await openConvert();
+  await page.locator('#clock-convert-input').fill('12/6/2026, 12:29:40 PM');
+  await page.locator('#clock-convert-target').selectOption({ label: '北京' });
+  await page.locator('#clock-convert-submit').click();
+  await expect(page.locator('#clock-convert-result')).toBeVisible();
+  await expect(page.locator('#clock-convert-result')).toHaveText('北京  2026-12-07 01:29');
+  await expect(page.locator('#clock-convert-overlay')).toBeVisible();
+  await page.locator('#clock-convert-input').fill('完全不是日期');
+  await page.locator('#clock-convert-submit').click();
+  await expect(page.locator('#toast-title')).toHaveText('请输入日期时间');
+  await expect(page.locator('#clock-convert-overlay')).toBeVisible();
 });
 
 test('C9 窗口仍为 580×432', async () => {

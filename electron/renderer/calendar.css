@@ -798,12 +798,11 @@ select {
   min-height: 0;
   position: relative;
   padding-bottom: 0;
-  overflow: hidden;
 }
 
 .clock-list {
   min-height: 0;
-  max-height: 100px;
+  max-height: 124px;
   margin: 0 -2px;
   padding: 0 2px;
   overflow-y: auto;
@@ -1996,10 +1995,10 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
   display: flex;
   align-items: center;
   height: 24px;
-  margin: 0;
-  padding: 0 8px;
+  margin: 0 -11px;
+  padding: 0 11px;
   border-top: 1px solid var(--pane-line);
-  border-radius: 0 0 16px 16px;
+  border-radius: 0 0 15px 15px;
   background: rgba(0, 0, 0, 0.045);
   opacity: 0;
   pointer-events: none;

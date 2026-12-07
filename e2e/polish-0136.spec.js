@@ -149,12 +149,25 @@ test('C4 天气设置页：当前城市行 is-selected + ✓、可点；无手�
     left: b.getBoundingClientRect().left
   })));
 
-  // 手动城市：从常用城市里选第一个非自动城市
+  // 手动城市：从常用城市里选第一个非自动城市。
+  // 测试机 IP 国家可能不在内置清单（例如香港），此时先指定中国以便列出常用城市。
   await page.evaluate(() => window.lanli.setCity(null));
   await openSettings('weather');
+  let quick = await page.evaluate(() => window.lanli.getQuickCities());
+  if (!quick || !Array.isArray(quick.cities) || quick.cities.length === 0) {
+    await page.evaluate(() => window.lanli.setCity({
+      name: '北京',
+      latitude: 39.9042,
+      longitude: 116.4074,
+      country: '中国',
+      admin1: '北京市'
+    }));
+    await page.click('.settings-tab[data-tab="ui"]');
+    await page.click('.settings-tab[data-tab="weather"]');
+    quick = await page.evaluate(() => window.lanli.getQuickCities());
+  }
   const firstCity = page.locator('#weather-list .picker-item').nth(1);
   await expect(firstCity).toBeVisible({ timeout: 15000 });
-  const quick = await page.evaluate(() => window.lanli.getQuickCities());
   expect(quick.cities.length).toBeGreaterThan(0);
   await page.evaluate((c) => window.lanli.setCity({
     name: c.name, latitude: c.latitude, longitude: c.longitude, country: c.country, admin1: c.admin1

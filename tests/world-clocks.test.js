@@ -24,7 +24,9 @@ const {
   removeClock,
   searchCatalog,
   parseWallInput,
+  normalizeWallInput,
   convertWallTime,
+  formatClockInputNow,
   buildConvertZoneOptions,
   defaultConvertTarget
 } = require('../electron/world-clocks');
@@ -560,8 +562,6 @@ test('parseWallInput accepts YYYY-MM-DD HH:mm and rejects invalid values', () =>
     '   ',
     null,
     undefined,
-    '2026/11/21 13:24',
-    '2026-11-21 13:24:00',
     '2026-13-01 00:00',
     '2026-02-30 12:00',
     '2026-11-21 24:00',
@@ -570,6 +570,49 @@ test('parseWallInput accepts YYYY-MM-DD HH:mm and rejects invalid values', () =>
   ]) {
     assert.equal(parseWallInput(bad), null, String(bad));
   }
+});
+
+test('normalizeWallInput accepts common locale formats and drops seconds', () => {
+  const ny = 'America/New_York';
+  const dec6noon = { year: 2026, month: 12, day: 6, hour: 12, minute: 29 };
+  assert.deepEqual(normalizeWallInput('12/6/2026, 12:29:40 PM', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('12/6/2026 12:29 PM', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('2026-12-06 12:29:40', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('2026/12/06 12:29:40', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('2026.12.06 12:29', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('2026年12月6日 12:29', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('Dec 6, 2026, 12:29:40 PM', ny), dec6noon);
+  assert.deepEqual(normalizeWallInput('2026-11-21 13:24:00', ny), {
+    year: 2026, month: 11, day: 21, hour: 13, minute: 24
+  });
+  assert.deepEqual(normalizeWallInput('2026-12-06', ny), {
+    year: 2026, month: 12, day: 6, hour: 0, minute: 0
+  });
+  assert.deepEqual(normalizeWallInput('13/6/2026 09:05', ny), {
+    year: 2026, month: 6, day: 13, hour: 9, minute: 5
+  });
+  assert.deepEqual(normalizeWallInput('12/6/2026, 12:29:40 AM', ny), {
+    year: 2026, month: 12, day: 6, hour: 0, minute: 29
+  });
+  assert.equal(normalizeWallInput('not a date', ny), null);
+});
+
+test('ambiguous month/day follows the source timezone habit and is not tried both ways', () => {
+  const input = '12/6/2026, 12:29:40 PM';
+  assert.deepEqual(normalizeWallInput(input, 'America/New_York'), {
+    year: 2026, month: 12, day: 6, hour: 12, minute: 29
+  });
+  assert.deepEqual(normalizeWallInput(input, 'Asia/Shanghai'), {
+    year: 2026, month: 6, day: 12, hour: 12, minute: 29
+  });
+  assert.deepEqual(normalizeWallInput(input, 'Asia/Tokyo'), {
+    year: 2026, month: 6, day: 12, hour: 12, minute: 29
+  });
+});
+
+test('formatClockInputNow writes YYYY-MM-DD HH:mm without seconds', () => {
+  const now = new Date('2026-12-06T17:29:40Z');
+  assert.equal(formatClockInputNow(now, 'America/New_York'), '2026-12-06 12:29');
 });
 
 test('convertWallTime maps New York 2026-11-21 13:24 to Tokyo the next morning', () => {
@@ -588,8 +631,16 @@ test('convertWallTime returns not ok for unparsable input or invalid zones', () 
     { ok: false, error: 'invalid' }
   );
   assert.deepEqual(
-    convertWallTime('2026-11-21 13:24:00', 'America/New_York', 'Asia/Tokyo', '东京'),
+    convertWallTime('not a date', 'America/New_York', 'Asia/Tokyo', '东京'),
     { ok: false, error: 'invalid' }
+  );
+  assert.deepEqual(
+    convertWallTime('2026-11-21 13:24:00', 'America/New_York', 'Asia/Tokyo', '东京'),
+    { ok: true, text: '东京  2026-11-22 03:24' }
+  );
+  assert.deepEqual(
+    convertWallTime('12/6/2026, 12:29:40 PM', 'America/New_York', 'Asia/Shanghai', '北京'),
+    { ok: true, text: '北京  2026-12-07 01:29' }
   );
   const zone = convertWallTime('2026-11-21 13:24', 'Mars/Olympus', 'Asia/Tokyo', '东京');
   assert.equal(zone.ok, false);

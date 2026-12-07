@@ -181,12 +181,19 @@ test('C5 world clock via embedded picker', async () => {
 });
 
 test('C5 weather city via embedded picker', async () => {
+  // 常用城市按 IP 国家提供；测试机若落在清单外（例如香港），列表会只剩「自动」。
+  // 先指定一个有内置清单的国家，再点非当前城市，确认选择生效。
+  await page.evaluate(() => window.lanli.setCity({
+    name: '北京',
+    latitude: 39.9042,
+    longitude: 116.4074,
+    country: '中国',
+    admin1: '北京市'
+  }));
   await openMore();
   await page.click('.settings-tab[data-tab="weather"]');
-  // 第 1 个是「自动」；已选中的城市按钮是 disabled，取第一个可点的非自动城市。
-  const choices = page.locator('#weather-list button:not([disabled])');
-  await expect.poll(async () => choices.count()).toBeGreaterThanOrEqual(2);
-  const btn = choices.nth(1);
+  const btn = page.locator('#weather-list button').filter({ hasNotText: /自动|北京/ }).first();
+  await expect(btn).toBeVisible({ timeout: 10000 });
   const raw = (await btn.innerText()) || '';
   const cityName = raw.split('\n')[0].trim().split(' · ')[0].trim();
   expect(cityName).toBeTruthy();
