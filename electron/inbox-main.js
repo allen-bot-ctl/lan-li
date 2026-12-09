@@ -329,6 +329,15 @@ function createInboxController(deps) {
 
   function showError(text) { cancelHide(); if (!visible) show({ keepCalendar: true }); send({ state: 'error', text }); scheduleHide(ERROR_HIDE_MS); }
 
+  function openImageFile(id) {
+    const e = store.get(id);
+    const m = e.meta;
+    if (!m || m.type !== 'image') return { ok: false };
+    if (E2E) { e2eOpenCalls.push({ how: 'openPath', target: e.filePath }); return { ok: true }; }
+    shell.openPath(e.filePath);
+    return { ok: true };
+  }
+
   function openEntry(id) {
     const e = store.get(id);
     const m = e.meta;
@@ -339,9 +348,19 @@ function createInboxController(deps) {
       return { ok: true };
     }
     if (m.type === 'image') {
-      if (E2E) { e2eOpenCalls.push({ how: 'openPath', target: e.filePath }); return { ok: true }; }
-      shell.openPath(e.filePath);
-      return { ok: true };
+      // 0.1.103：点列表进详情，不在这里用系统打开。系统打开改走 inbox:openImageFile。
+      let imageSrc = '';
+      try { imageSrc = dataUrl(e.filePath); } catch { imageSrc = ''; }
+      let revision = '';
+      try { revision = store.readEdit(id).revision; } catch { revision = ''; }
+      return {
+        ok: true,
+        imageDetail: true,
+        title: m.displayTitle || m.title,
+        imageSrc,
+        ocrText: typeof m.ocrText === 'string' ? m.ocrText : '',
+        revision
+      };
     }
     if (m.type === 'link') {
       const url = m.targetUrl || m.sourceUrl;
@@ -496,6 +515,7 @@ function createInboxController(deps) {
       catch { return { ok: false, text: archived ? '没能归档，请重试' : '没能恢复，请重试' }; }
     });
     ipcMain.handle('inbox:open', (_e, id) => openEntry(id));
+    ipcMain.handle('inbox:openImageFile', (_e, id) => openImageFile(id));
     const editResult = (fn) => {
       try { return { ok: true, ...fn() }; }
       catch (error) { return { ok: false, text: error.code && !(error instanceof InboxError) ? '无法读取或保存这条收纳' : error.message }; }

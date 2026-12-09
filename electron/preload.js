@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('lanli', {
   addInboxManual: (text) => ipcRenderer.invoke('inbox:addManual', text),
   captureClipboard: () => ipcRenderer.invoke('inbox:captureClipboard'),
   openInboxEntry: (id) => ipcRenderer.invoke('inbox:open', id),
+  openInboxImageFile: (id) => ipcRenderer.invoke('inbox:openImageFile', id),
+  ocrInboxImage: (id) => ipcRenderer.invoke('inbox:ocrImage', id),
   readInboxEdit: (id) => ipcRenderer.invoke('inbox:readEdit', id),
   saveInboxEdit: (id, draft) => ipcRenderer.invoke('inbox:saveEdit', id, draft),
   saveInboxDocument: (id, draft) => ipcRenderer.invoke('inbox:saveDocument', id, draft),

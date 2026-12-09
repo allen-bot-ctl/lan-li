@@ -175,10 +175,16 @@ test('A-C9 列表时间倒序，四类各走对应打开方式，原文件移走
   await page.locator('.inbox-row[data-type="link"]', { hasText: 'a-c9.example.org' }).click();
   // 文件
   await page.locator('.inbox-row', { hasText: 'A-C9 独立季度报告.pdf' }).click();
-  // 图片
+  // 图片：0.1.103 点行进详情，不直接系统打开
   await page.locator('.inbox-row[data-type="image"]', { hasText: 'A-C9 独立图片.png' }).click();
+  await expect(page.locator('#inbox-image-detail')).toBeVisible();
   const calls = await hook('inboxOpenCalls');
-  expect(calls.map((c) => c.how)).toEqual(['openExternal', 'openPath', 'openPath']);
+  expect(calls.map((c) => c.how)).toEqual(['openExternal', 'openPath']);
+  await page.locator('#inbox-image-view').click();
+  const callsAfterView = await hook('inboxOpenCalls');
+  expect(callsAfterView.map((c) => c.how)).toEqual(['openExternal', 'openPath', 'openPath']);
+  await page.locator('#inbox-back').click();
+  await expect(page.locator('#inbox-list')).toBeVisible();
   expect(calls[1].target).toMatch(/季度报告\.pdf\.symlink$/);
   // 文字：面板内展开
   await page.locator('.inbox-row', { hasText: 'A-C9 独立笔记' }).click();

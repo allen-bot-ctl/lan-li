@@ -405,6 +405,49 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
     return { ok: true, added };
   }
 
+
+  function imageMime(file) {
+    const ext = path.extname(file || '').slice(1).toLowerCase();
+    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+    if (ext === 'webp') return 'image/webp';
+    if (ext === 'gif') return 'image/gif';
+    return 'image/png';
+  }
+
+  async function ocrImage(id) {
+    const store = getStore();
+    let entry;
+    try { entry = store.get(id); } catch { return { ok: false, code: 'missing' }; }
+    const meta = entry && entry.meta;
+    if (!meta || meta.type !== 'image') return { ok: false, code: 'unsupported' };
+    const saved = typeof meta.ocrText === 'string' ? meta.ocrText : '';
+    const cfg = keys.config();
+    if (!cfg || !cfg.apiKey) return { ok: false, code: 'no-key', ocrText: saved };
+    let data;
+    try { data = fs.readFileSync(entry.filePath); } catch { return { ok: false, code: 'failed', ocrText: saved }; }
+    const url = `data:${imageMime(entry.filePath)};base64,${data.toString('base64')}`;
+    try {
+      const text = await complete({
+        configuration: cfg,
+        fetchImpl: llmFetch(),
+        reportUsage: usage && usage.record,
+        kind: 'ocr',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: '识别这张图片里的全部文字，按原来的阅读顺序输出。只输出识别到的文字，不要解释，不要加标题。' },
+            { type: 'image_url', image_url: { url } }
+          ]
+        }]
+      });
+      const ocrText = String(text || '').trim();
+      store.saveOcrText(id, ocrText);
+      return { ok: true, ocrText };
+    } catch {
+      return { ok: false, code: 'failed', ocrText: saved };
+    }
+  }
+
   function register() {
     ipcMain.handle('inbox:getOrganizePrompt', () => ({
       prompt: prompts.get(),
@@ -422,6 +465,7 @@ function createInboxOrganizeController({ ipcMain, promptFile, getStore, keys, ll
     ipcMain.handle('inbox:suggestTags', (_e, a) => suggestTags(a || {}));
     ipcMain.on('inbox:cancelSuggestTags', (_e, rid) => { const c = tagRuns.get(rid); if (c) c.abort(); });
     ipcMain.handle('inbox:applySuggestedTags', (_e, a) => applySuggestedTags(a || {}));
+    ipcMain.handle('inbox:ocrImage', (_e, id) => ocrImage(id));
   }
 
   return {

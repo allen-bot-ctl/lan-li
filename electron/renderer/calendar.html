@@ -453,6 +453,22 @@
           </footer>
         </section>
         <iframe class="inbox-detail-frame" id="inbox-detail-frame" sandbox="" title="收纳内容"></iframe>
+        <div class="inbox-image-detail" id="inbox-image-detail" hidden>
+          <div class="inbox-image-stage">
+            <button type="button" class="inbox-image-open" id="inbox-image-open" aria-label="查看图片">
+              <img id="inbox-image-preview" alt="">
+            </button>
+            <button type="button" class="nav-pill" id="inbox-image-view">查看</button>
+          </div>
+          <div class="inbox-image-divider" role="separator"></div>
+          <div class="inbox-ocr-pane" id="inbox-ocr-pane">
+            <button type="button" class="nav-pill inbox-ocr-btn" id="inbox-ocr-btn">OCR 识别</button>
+            <div class="inbox-ocr-body" id="inbox-ocr-body">
+              <p class="inbox-ocr-placeholder" id="inbox-ocr-placeholder">暂未进行OCR识别</p>
+              <pre class="inbox-ocr-result" id="inbox-ocr-result" hidden></pre>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

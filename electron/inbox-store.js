@@ -478,6 +478,19 @@ function createInboxStore(opts) {
     }
   }
 
+  // 0.1.103：纯图片 OCR 结果记在这条 meta.ocrText，再打开仍在。
+  function saveOcrText(id, text) {
+    const { dir, meta } = readMeta(id);
+    if (meta.type !== 'image') throw new InboxError('unsupported', '只有图片收纳可以保存识别结果');
+    if (typeof text !== 'string') throw new InboxError('invalid-edit', '识别结果无效');
+    const next = { ...meta, ocrText: text };
+    fs.rmSync(path.join(root, INDEX), { force: true });
+    writeMetaAtomic(dir, next);
+    stale = true;
+    try { invalidate(); stale = false; } catch { cache = null; }
+    return { ok: true, ocrText: text };
+  }
+
   function setArchived(id, archived) {
     if (typeof archived !== 'boolean') throw new InboxError('invalid-archive', '归档状态无效');
     const { dir, meta } = readMeta(id);
@@ -886,7 +899,7 @@ function createInboxStore(opts) {
   }
 
   return { root, tags, save, saveAll, addFile, addImage, addText, addLink, list, get, readEdit, saveEdit, saveDocument, remove, setArchived, setTags, addTag, addTags, addExistingTags, removeTagFromItem, removeTagEverywhere,
-    listTags, createTag, renameTag, deleteTag, tagUsage, migrateTags, trash, restore, purge, relink, cleanup, rebuildIndex, readIndex };
+    listTags, createTag, renameTag, deleteTag, tagUsage, migrateTags, trash, restore, purge, relink, cleanup, rebuildIndex, readIndex, saveOcrText };
 }
 
 // 渲染进程「松开即保存 · 3 个文件」里的类型描述

@@ -2594,6 +2594,90 @@ function openOrganizeTagPop(anchor) {
   inboxTagInput.focus();
 }
 
+
+const inboxImageDetail = document.getElementById('inbox-image-detail');
+const inboxImagePreview = document.getElementById('inbox-image-preview');
+const inboxImageView = document.getElementById('inbox-image-view');
+const inboxImageOpen = document.getElementById('inbox-image-open');
+const inboxOcrBtn = document.getElementById('inbox-ocr-btn');
+const inboxOcrPlaceholder = document.getElementById('inbox-ocr-placeholder');
+const inboxOcrResult = document.getElementById('inbox-ocr-result');
+const inboxOcrBody = document.getElementById('inbox-ocr-body');
+let imageOcrBusy = false;
+let imageOcrSaved = '';
+
+function hideImageDetail() {
+  if (!inboxImageDetail) return;
+  inboxImageDetail.hidden = true;
+  inboxDetailFrame.hidden = false;
+  imageOcrBusy = false;
+  if (inboxOcrBtn) {
+    inboxOcrBtn.disabled = false;
+    inboxOcrBtn.textContent = 'OCR 识别';
+  }
+}
+
+function renderOcrText(text, placeholder) {
+  const value = typeof text === 'string' ? text : '';
+  if (value) {
+    inboxOcrResult.hidden = false;
+    inboxOcrResult.textContent = value;
+    inboxOcrPlaceholder.hidden = true;
+    inboxOcrBody.classList.add('has-result');
+  } else {
+    inboxOcrResult.hidden = true;
+    inboxOcrResult.textContent = '';
+    inboxOcrPlaceholder.hidden = false;
+    inboxOcrPlaceholder.textContent = placeholder || '暂未进行OCR识别';
+    inboxOcrBody.classList.remove('has-result');
+  }
+}
+
+function showImageDetail(r) {
+  inboxDetailFrame.hidden = true;
+  inboxDetailFrame.srcdoc = '';
+  inboxImageDetail.hidden = false;
+  inboxImagePreview.src = r.imageSrc || '';
+  imageOcrSaved = typeof r.ocrText === 'string' ? r.ocrText : '';
+  renderOcrText(imageOcrSaved, '暂未进行OCR识别');
+}
+
+async function openImageFileFromDetail() {
+  const id = inboxListOrigin?.id;
+  if (!id || !inboxImageDetail || inboxImageDetail.hidden) return;
+  await api.openInboxImageFile(id).catch(() => {});
+}
+
+async function runImageOcr() {
+  const id = inboxListOrigin?.id;
+  if (!id || imageOcrBusy || !inboxImageDetail || inboxImageDetail.hidden) return;
+  imageOcrBusy = true;
+  inboxOcrBtn.disabled = true;
+  inboxOcrBtn.textContent = '识别中…';
+  try {
+    const result = await api.ocrInboxImage(id);
+    if (inboxListOrigin?.id !== id || inboxImageDetail.hidden) return;
+    if (result && result.ok) {
+      imageOcrSaved = typeof result.ocrText === 'string' ? result.ocrText : '';
+      renderOcrText(imageOcrSaved, '暂未进行OCR识别');
+      return;
+    }
+    if (imageOcrSaved) {
+      renderOcrText(imageOcrSaved);
+      return;
+    }
+    if (result && result.code === 'no-key') renderOcrText('', '还没配置大模型');
+    else renderOcrText('', '识别失败，请重试');
+  } catch {
+    if (imageOcrSaved) renderOcrText(imageOcrSaved);
+    else renderOcrText('', '识别失败，请重试');
+  } finally {
+    imageOcrBusy = false;
+    inboxOcrBtn.disabled = false;
+    inboxOcrBtn.textContent = 'OCR 识别';
+  }
+}
+
 function showInboxList() {
   inboxOpenGeneration += 1;
   closeInboxWriter();
@@ -2602,6 +2686,7 @@ function showInboxList() {
   inboxListOrigin = null;
   inboxDetail.hidden = true;
   inboxDetailFrame.srcdoc = '';
+  hideImageDetail();
   inboxDetailEdit.hidden = true;
   const stayOrganize = origin?.organize === true;
   if (!stayOrganize) inboxSelected.clear();
@@ -2631,7 +2716,26 @@ function openInboxRow(m) {
   const generation = ++inboxOpenGeneration;
   api.openInboxEntry(m.id).then((r) => {
     if (generation !== inboxOpenGeneration || inboxView.hidden || !inboxDetail.hidden) return;
+    if (r && r.imageDetail && findInboxRow(m.id)) {
+      inboxListOrigin = { id: m.id, scrollTop: inboxList.scrollTop, organize: isOrganizeMode() };
+      closeTagPop();
+      closeInboxRangePop(false);
+      inboxMoreMenu.hidden = true;
+      inboxList.hidden = true;
+      inboxDetail.hidden = false;
+      inboxView.dataset.mode = 'detail';
+      inboxDetailData = r;
+      inboxDetailEdit.hidden = false;
+      inboxTitle.textContent = r.title || m.displayTitle || m.title || '图片';
+      inboxTitle.title = inboxTitle.textContent;
+      inboxBack.textContent = '‹ 收纳';
+      inboxBack.setAttribute('aria-label', '返回收纳列表');
+      inboxBack.focus({ preventScroll: true });
+      showImageDetail(r);
+      return;
+    }
     if (r && typeof r.html === 'string' && findInboxRow(m.id)) {
+      hideImageDetail();
       inboxListOrigin = { id: m.id, scrollTop: inboxList.scrollTop, organize: isOrganizeMode() };
       closeTagPop();
       closeInboxRangePop(false);
@@ -2784,11 +2888,13 @@ async function saveInboxDraft(action) {
     closeInboxEditor();
     if (inboxListOrigin?.id === id && !inboxDetail.hidden) {
       const r = await api.openInboxEntry(id);
-      if (!inboxDetail.hidden && inboxListOrigin?.id === id && typeof r?.html === 'string') {
+      if (!inboxDetail.hidden && inboxListOrigin?.id === id && (typeof r?.html === 'string' || r?.imageDetail)) {
         inboxDetailData = r;
-        inboxTitle.textContent = r.title || '文字';
+        inboxTitle.textContent = r.title || (r.imageDetail ? '图片' : '文字');
         inboxTitle.title = inboxTitle.textContent;
-        inboxDetailFrame.srcdoc = `<!doctype html><meta charset="utf-8"><style>${DETAIL_FRAME_CSS}</style>${r.html}`;
+        if (typeof r.html === 'string') {
+          inboxDetailFrame.srcdoc = `<!doctype html><meta charset="utf-8"><style>${DETAIL_FRAME_CSS}</style>${r.html}`;
+        }
       }
     }
     if (result.changed) showToast({ type: 'success', title: result.indexPending ? '已保存，索引稍后刷新' : '已保存收纳' });
@@ -2808,7 +2914,8 @@ function closeInboxWriter() {
   wysEl('title').hidden = true;
   inboxTitle.hidden = false;
   wysEl('panel').hidden = true;
-  inboxDetailFrame.hidden = false;
+  const imageDetailOpen = inboxImageDetail && !inboxImageDetail.hidden;
+  inboxDetailFrame.hidden = imageDetailOpen;
   inboxDetailEdit.hidden = false;
   inboxDetailEdit.focus({ preventScroll: true });
 }
@@ -2847,7 +2954,8 @@ function openInboxWriter() {
     wysEl('link-form').hidden = true;
     wysEl('discard').hidden = true;
     wysEl('status').textContent = '';
-    inboxDetailFrame.hidden = rich;
+    const imageDetailOpen = inboxImageDetail && !inboxImageDetail.hidden;
+    inboxDetailFrame.hidden = rich || imageDetailOpen;
     inboxDetailEdit.hidden = true;
     if (rich) inboxWriter.focusForOpen();
     else wysEl('title').focus({ preventScroll: true });
@@ -2902,6 +3010,9 @@ async function saveInboxWriter() {
   }
 }
 inboxDetailEdit.addEventListener('click', openInboxWriter);
+inboxImageView.addEventListener('click', openImageFileFromDetail);
+inboxImageOpen.addEventListener('click', openImageFileFromDetail);
+inboxOcrBtn.addEventListener('click', runImageOcr);
 wysEl('cancel').addEventListener('click', requestCloseInboxWriter);
 wysEl('discard').addEventListener('click', () => { if (!writerBusy) closeInboxWriter(); });
 wysEl('save').addEventListener('click', saveInboxWriter);

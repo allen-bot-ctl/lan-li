@@ -2079,3 +2079,94 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .clock-convert-result[hidden] {
   display: none;
 }
+
+/* 0.1.103 纯图片详情：图宽为正文宽的 60%，水平居中、靠上；下半 OCR */
+.inbox-image-detail[hidden] { display: none !important; }
+.inbox-image-detail {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inbox-image-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 16px 0 12px;
+  gap: 12px;
+}
+.inbox-image-open {
+  all: unset;
+  box-sizing: border-box;
+  width: 60%;
+  max-width: 60%;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100% - 44px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  cursor: pointer;
+}
+.inbox-image-open img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: top center;
+  border-radius: 8px;
+}
+.inbox-image-divider {
+  flex: 0 0 auto;
+  height: 1px;
+  margin: 0 16px;
+  background: var(--line, rgba(128,128,128,.25));
+}
+.inbox-ocr-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inbox-ocr-btn {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 1;
+}
+.inbox-ocr-btn:disabled { opacity: .55; cursor: default; }
+.inbox-ocr-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px 16px;
+}
+.inbox-ocr-placeholder {
+  margin: 0;
+  color: var(--muted, #8e8e93);
+  font-size: 13px;
+  text-align: center;
+}
+.inbox-ocr-result {
+  margin: 0;
+  width: 100%;
+  align-self: stretch;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 13px/1.5 -apple-system, "PingFang SC", sans-serif;
+  color: var(--text);
+}
+.inbox-ocr-body.has-result {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
