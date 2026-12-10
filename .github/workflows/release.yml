@@ -272,17 +272,9 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Download e2e screenshots
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: e2e-screenshots
-          path: screenshots
-
       - name: List release files
         run: |
           ls -lh dist
-          ls -lh screenshots || true
 
       - name: Prepare release notes
         id: notes
@@ -324,7 +316,6 @@ jobs:
 
             - `npm test` 与 Playwright `_electron` 端到端（C1–C10）已在构建前通过。
             - 包内主程序与 Electron Framework 经 `lipo -archs` 断言为 `x86_64`，并在 Rosetta 下真启动冒烟 20 秒。
-            - e2e 截图见本 Release 附件。
 
             ### 未签名说明
 
@@ -350,7 +341,6 @@ jobs:
             dist/LanLi-*-mac-x64.dmg
             dist/LanLi-*-mac-x64.zip
             dist/LanLi-*-mac-x64.zip.sha256
-            screenshots/*.png
           fail_on_unmatched_files: false
           overwrite_files: false
           draft: false
