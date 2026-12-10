@@ -471,8 +471,33 @@ test('S3 0.1.105 鼠标拖选结果后按 ⌘C，剪贴板是选中的结果', a
   await page.locator('#clock-stamp-close').click();
 });
 
+const CIP = 'https://www.cip.cc';
+const IPIFY = 'https://api.ipify.org';
+const IPINFO = 'https://ipinfo.io/json';
+const IPIP = 'https://myip.ipip.net';
+const IFCONFIG = 'https://ifconfig.me/ip';
 const CIP_SAMPLE = 'IP\t: 104.28.201.73\n地址\t: 美国 加利福尼亚州 洛杉矶\n运营商\t: \n\n数据二\t: 美国 加利福尼亚州 洛杉矶\n\n数据三\t: United States California\n\nURL\t: http://www.cip.cc/104.28.201.73\n';
+const IPINFO_SAMPLE = '{"ip":"104.28.201.73","hostname":"","city":"Los Angeles","region":"California","country":"US","org":"AS13335 Cloudflare","timezone":"America/Los_Angeles"}';
+const IPIP_SAMPLE = '当前 IP：104.28.201.73  来自于：美国 加利福尼亚州 洛杉矶 cloudflare.com\n';
+const FAIL_TEXT = '查询失败，请检查网络';
+const MISMATCH_TEXT = '不同探测源返回的 IP 不一致，可能经过了代理或分流';
 const SHOT_DIR = process.env.LANLI_IP_SHOTS || SHOTS;
+const ALL_OK = () => ({ [CIP]: CIP_SAMPLE, [IPIFY]: '104.28.201.73', [IPINFO]: IPINFO_SAMPLE, [IPIP]: IPIP_SAMPLE });
+
+async function shotBoth(name) {
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOT_DIR, `107-${name}-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
+async function resetIpConfig() {
+  await page.evaluate(() => window.lanli.resetPublicIpConfig());
+}
+
+const ipConfig = () => page.evaluate(() => window.lanli.publicIpConfig());
 
 async function openIp() {
   await showUnpinned();
@@ -481,109 +506,256 @@ async function openIp() {
   await expect(page.locator('#clock-ip-overlay')).toBeVisible();
 }
 
-test('P1 0.1.106 公网 IP：主源 cip.cc 解析，空的运营商不显示，地址去重，复制 IP 只复制 IP', async () => {
-  await hook('setNow', '2026-12-10T02:30:05');
-  await hook('setPublicIpMock', { cip: CIP_SAMPLE, ipify: '9.9.9.9', delayMs: 400 });
+async function closeIp() {
+  await page.locator('#clock-ip-overlay .inbox-ai-x:visible').click();
+  await expect(page.locator('#clock-ip-overlay')).toBeHidden();
+}
+
+async function openIpSettings() {
+  await page.evaluate(() => openSettingsView('clocks'));
+  await expect(page.locator('#clock-ip-settings')).toBeVisible();
+  await expect(page.locator('#clock-ip-src-list .clock-ip-src').first()).toBeVisible();
+}
+
+async function closeSettings() {
+  await page.evaluate(() => closeSettingsView());
+}
+
+const srcNames = () => page.locator('#clock-ip-src-list .clock-ip-src-name').allTextContents();
+const srcRow = (i) => page.locator('#clock-ip-src-list .clock-ip-src').nth(i);
+
+test('P1 0.1.107 四源都成功：面板只有一个「复制」，只复制 IP；来源与查询时间；两个按钮；主面板没有不一致提示', async () => {
+  await hook('setNow', '2026-12-10T03:30:05');
+  await resetIpConfig();
+  await hook('setPublicIpMock', { ...ALL_OK(), [CIP]: { body: CIP_SAMPLE, delayMs: 400 } });
   await openIp();
   const refresh = page.locator('#clock-ip-refresh');
   await expect(refresh).toHaveText('查询中…');
   await expect(refresh).toBeDisabled();
-  const text = page.locator('#clock-ip-result-text');
-  await expect(text).toHaveText('IP：104.28.201.73\n地址：美国 加利福尼亚州 洛杉矶\n\u3000\u3000\u3000United States California');
+  const value = page.locator('#clock-ip-value');
+  await expect(value).toHaveText('IP：104.28.201.73');
   await expect(refresh).toHaveText('重新查询');
   await expect(refresh).toBeEnabled();
-  await expect(text).not.toContainText('运营商');
-  await expect(page.locator('#clock-ip-note')).toBeHidden();
-  await expect(page.locator('#clock-ip-meta')).toHaveText('来源：cip.cc\u3000查询时间：2026-12-10 02:30:05');
+  await expect(page.locator('#clock-ip-detail-open')).toHaveText('查看详细 ›');
+  await expect(page.locator('#clock-ip-meta')).toHaveText('来源：cip.cc\u3000查询时间：2026-12-10 03:30:05');
+  // 整个工具只有一个「复制」
+  await expect(page.locator('#clock-ip-overlay button', { hasText: '复制' })).toHaveCount(1);
+  await expect(page.locator('#clock-ip-overlay button', { hasText: '复制 IP' })).toHaveCount(0);
+  expect(await value.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
   const calls = await hook('publicIpCalls');
-  expect(calls).toEqual([{ url: 'https://www.cip.cc', ua: 'curl/8' }]);
-  expect(await text.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+  expect(calls.map((c) => c.url).sort()).toEqual([CIP, IPIFY, IPINFO, IPIP].sort());
+  expect(calls.every((c) => c.ua === 'curl/8')).toBe(true);
   const layout = await page.evaluate(() => {
-    const card = document.querySelector('#clock-ip-overlay .clock-stamp-card').getBoundingClientRect();
+    const card = document.querySelector('#clock-ip-card').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#clock-ip-overlay .clock-ip-btn')].map((b) => b.getBoundingClientRect());
     const row = document.querySelector('#clock-ip-overlay .clock-ip-actions').getBoundingClientRect();
-    return { width: Math.round(card.width), gap: Math.round(bs[1].left - bs[0].right), leftAligned: Math.round(bs[0].left - row.left) };
+    return { width: Math.round(card.width), gap: Math.round(bs[1].left - bs[0].right), left: Math.round(bs[0].left - row.left) };
   });
-  expect(layout).toEqual({ width: 340, gap: 6, leftAligned: 0 });
+  expect(layout).toEqual({ width: 340, gap: 6, left: 0 });
   await hook('setClipboardText', '');
-  await page.locator('#clock-ip-copy-ip').click();
+  await page.locator('#clock-ip-copy').click();
   await expect.poll(() => hook('readClipboardText')).toBe('104.28.201.73');
   await expect(page.locator('#toast')).toContainText('已复制');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-light.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-dark.png') });
-  await page.emulateMedia({ colorScheme: null });
-  await page.locator('#clock-ip-close').click();
-  await expect(page.locator('#clock-ip-overlay')).toBeHidden();
+  await shotBoth('main');
+  await closeIp();
 });
 
-test('P2 0.1.106 主源失败转 ipify：只显示 IP 和「仅获取到 IP」，重新查询会再发请求', async () => {
-  await hook('setPublicIpMock', { cip: null, ipify: '1.2.3.4\n' });
+test('P2 0.1.107 查看详细：重新并发查询，4 个源各一张卡片（名称/状态/耗时/URL/IP/字段，空值不显示），没有任何复制按钮，可选中，⌘C', async () => {
+  await hook('setPublicIpMock', ALL_OK());
   await openIp();
-  const text = page.locator('#clock-ip-result-text');
-  await expect(text).toHaveText('IP：1.2.3.4');
-  await expect(page.locator('#clock-ip-note')).toHaveText('仅获取到 IP');
-  await expect(page.locator('#clock-ip-meta')).toContainText('来源：ipify');
-  expect((await hook('publicIpCalls')).map((c) => c.url)).toEqual(['https://www.cip.cc', 'https://api.ipify.org']);
-  await hook('setPublicIpMock', { cip: '<html><body>a: b</body></html>', ipify: '5.6.7.8' });
-  await page.locator('#clock-ip-refresh').click();
-  await expect(text).toHaveText('IP：5.6.7.8');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-fallback-light.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-fallback-dark.png') });
-  await page.emulateMedia({ colorScheme: null });
-  await hook('setClipboardText', '');
-  await page.locator('#clock-ip-copy-ip').click();
-  await expect.poll(() => hook('readClipboardText')).toBe('5.6.7.8');
-  await page.locator('#clock-ip-close').click();
-});
-
-test('P3 0.1.106 两个源都失败：结果区显示「查询失败，请检查网络」，不弹窗，重新查询可恢复', async () => {
-  await hook('setPublicIpMock', { cip: null, ipify: null });
-  await openIp();
-  const text = page.locator('#clock-ip-result-text');
-  await expect(text).toHaveText('查询失败，请检查网络');
-  await expect(page.locator('#clock-ip-copy-ip')).toBeDisabled();
-  await expect(page.locator('#clock-ip-refresh')).toBeEnabled();
-  await expect(page.locator('#clock-ip-meta')).toHaveText('');
-  expect(await hook('windowCount')).toBe(1);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-fail-light.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOT_DIR, '106-ip-fail-dark.png') });
-  await page.emulateMedia({ colorScheme: null });
-  await hook('setPublicIpMock', { cip: CIP_SAMPLE, ipify: null });
-  await page.locator('#clock-ip-refresh').click();
-  await expect(text).toContainText('IP：104.28.201.73');
-  await page.locator('#clock-ip-close').click();
-  await hook('setPublicIpMock', null);
-  await hook('setNow', '2026-11-21T13:24:00');
-});
-
-test('P4 0.1.106 拖选 IP 结果后按 ⌘C，剪贴板是选中的文字', async () => {
-  await hook('setPublicIpMock', { cip: null, ipify: '1.2.3.4' });
-  await openIp();
-  const text = page.locator('#clock-ip-result-text');
-  await expect(text).toHaveText('IP：1.2.3.4');
-  const box = await text.boundingBox();
-  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await expect(page.locator('#clock-ip-value')).toHaveText('IP：104.28.201.73');
+  const before = (await hook('publicIpCalls')).length;
+  await page.locator('#clock-ip-detail-open').click();
+  const detail = page.locator('#clock-ip-detail-text');
+  await expect(detail).toBeVisible();
+  await expect(page.locator('#clock-ip-main')).toBeHidden();
+  await expect(page.locator('#clock-ip-detail-title')).toHaveText('公网 IP · 详细');
+  await expect(page.locator('#clock-ip-back')).toHaveText('‹ 返回');
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-src-card')).toHaveCount(4);
+  expect((await hook('publicIpCalls')).length).toBe(before + 4);
+  expect(await page.locator('#clock-ip-detail-text .clock-ip-src-title').allTextContents()).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-tag.ok')).toHaveCount(4);
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-ms').first()).toHaveText(/^\d+ ms$/);
+  await expect(detail).toContainText('https://www.cip.cc');
+  await expect(detail).toContainText('地址：美国 加利福尼亚州 洛杉矶');
+  await expect(detail).toContainText('数据三：United States California');
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-src-card').nth(0)).not.toContainText('运营商');
+  await expect(detail).toContainText('城市：Los Angeles');
+  await expect(detail).toContainText('运营商：AS13335 Cloudflare');
+  await expect(detail).not.toContainText('主机名');
+  await expect(detail).toContainText('来自于：美国 加利福尼亚州 洛杉矶 cloudflare.com');
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-warn')).toHaveCount(0);
+  // 详细里没有任何复制按钮，整个工具仍只有一个「复制」（主面板上、此刻被隐藏）
+  await expect(page.locator('#clock-ip-detail button', { hasText: '复制' })).toHaveCount(0);
+  await expect(page.locator('#clock-ip-overlay button', { hasText: '复制' })).toHaveCount(1);
+  expect(await detail.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+  await shotBoth('detail');
+  const first = page.locator('#clock-ip-detail-text .clock-ip-src-title').first();
+  const box = await first.boundingBox();
+  await page.mouse.move(box.x - 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.move(box.x + box.width + 1, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
-  expect(await page.evaluate(() => String(window.getSelection()))).toBe('IP：1.2.3.4');
+  const selected = await page.evaluate(() => String(window.getSelection()));
+  expect(selected.length).toBeGreaterThan(0);
   await hook('setClipboardText', '');
   await hook('sendKey', { key: 'c', modifiers: ['meta'] });
-  await expect.poll(() => hook('readClipboardText')).toBe('IP：1.2.3.4');
-  await page.locator('#clock-ip-close').click();
+  await expect.poll(() => hook('readClipboardText')).toBe(selected);
+  await page.locator('#clock-ip-back').click();
+  await expect(page.locator('#clock-ip-main')).toBeVisible();
+  await closeIp();
+});
+
+test('P3 0.1.107 cip.cc 超时：5 秒后标「超时」「5 秒内无响应」，主面板来源顺延到 ipify', async () => {
+  await hook('setPublicIpMock', { ...ALL_OK(), [CIP]: { hang: true } });
+  await openIp();
+  await expect(page.locator('#clock-ip-value')).toHaveText('IP：104.28.201.73', { timeout: 9000 });
+  await expect(page.locator('#clock-ip-meta')).toContainText('来源：ipify');
+  await page.locator('#clock-ip-detail-open').click();
+  const card = page.locator('#clock-ip-detail-text .clock-ip-src-card').first();
+  await expect(card).toContainText('cip.cc', { timeout: 9000 });
+  await expect(card.locator('.clock-ip-tag')).toHaveText('超时');
+  await expect(card.locator('.clock-ip-fail')).toHaveText('5 秒内无响应');
+  await expect(card.locator('.clock-ip-ms')).toHaveText(/^5\d{3} ms$/);
+  await shotBoth('timeout');
+  await closeIp();
+});
+
+test('P4 0.1.107 全部失败：「查询失败，请检查网络」，无复制按钮，「查看详细」仍可点，详细里每个源有失败原因；重新查询可恢复', async () => {
+  await hook('setPublicIpMock', { [CIP]: { status: 403 } });
+  await openIp();
+  const value = page.locator('#clock-ip-value');
+  await expect(value).toHaveText(FAIL_TEXT);
+  await expect(page.locator('#clock-ip-copy')).toBeHidden();
+  await expect(page.locator('#clock-ip-overlay button:visible', { hasText: '复制' })).toHaveCount(0);
+  await expect(page.locator('#clock-ip-meta')).toHaveText('');
+  await expect(page.locator('#clock-ip-detail-open')).toBeEnabled();
+  expect(await hook('windowCount')).toBe(1);
+  await shotBoth('fail');
+  await page.locator('#clock-ip-detail-open').click();
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-src-card')).toHaveCount(4);
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-tag.bad')).toHaveCount(4);
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-src-card').first().locator('.clock-ip-fail')).toHaveText('HTTP 403');
+  await expect(page.locator('#clock-ip-detail-text .clock-ip-src-card').nth(1).locator('.clock-ip-fail')).toHaveText('网络不通或无法连接');
+  await page.locator('#clock-ip-back').click();
+  await hook('setPublicIpMock', { [IPIFY]: '1.2.3.4' });
+  await page.locator('#clock-ip-refresh').click();
+  await expect(value).toHaveText('IP：1.2.3.4');
+  await expect(page.locator('#clock-ip-meta')).toContainText('来源：ipify');
+  await closeIp();
+});
+
+test('P5 0.1.107 IP 不一致：提示只在详细顶部，主面板没有', async () => {
+  await hook('setPublicIpMock', { ...ALL_OK(), [IPINFO]: '{"ip":"8.8.8.8","city":"Mountain View"}' });
+  await openIp();
+  await expect(page.locator('#clock-ip-value')).toHaveText('IP：104.28.201.73');
+  await expect(page.locator('#clock-ip-main')).not.toContainText('不一致');
+  await expect(page.locator('#clock-ip-main')).not.toContainText('代理');
+  await page.locator('#clock-ip-detail-open').click();
+  const warn = page.locator('#clock-ip-detail-text > :first-child');
+  await expect(warn).toHaveClass(/clock-ip-warn/);
+  await expect(warn).toHaveText(MISMATCH_TEXT);
+  await expect(page.locator('#clock-ip-detail-text')).toContainText('IP：8.8.8.8');
+  await shotBoth('mismatch');
+  await page.locator('#clock-ip-back').click();
+  await expect(page.locator('#clock-ip-main')).not.toContainText('不一致');
+  await closeIp();
+});
+
+test('P6 0.1.107 设置：卡片「公网 IP 探测源」；关掉 cip.cc 后来源变 ipify；添加 ifconfig.me 后详细里出现；非法 URL 不保存', async () => {
+  await resetIpConfig();
+  await hook('setPublicIpMock', { ...ALL_OK(), [IFCONFIG]: '104.28.201.73\n' });
+  await openIpSettings();
+  await expect(page.locator('#clock-ip-settings-title')).toHaveText('公网 IP 探测源');
+  expect(await srcNames()).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
+  await expect(page.locator('#clock-ip-settings .clock-ip-foot-hint')).toHaveText('每个源超时 5 秒');
+  await expect(page.locator('#clock-ip-reset')).toHaveText('恢复默认');
+  await expect(page.locator('#clock-ip-settings input[type="text"], #clock-ip-settings input[inputmode]')).toHaveCount(2);
+  await expect(srcRow(0).getByLabel('上移')).toBeDisabled();
+  await expect(srcRow(3).getByLabel('下移')).toBeDisabled();
+  await expect(srcRow(1).getByLabel('上移')).toBeEnabled();
+  await page.evaluate(() => { const sh = document.querySelector('#clock-ip-settings').closest('.picker-sheet'); sh.scrollTop = sh.scrollHeight; document.getElementById('clock-ip-reset').scrollIntoView({ block: 'end' }); });
+  await page.waitForTimeout(100);
+  await shotBoth('settings');
+  // 非法 URL 不保存并提示
+  await page.locator('#clock-ip-add-name').fill('坏的');
+  await page.locator('#clock-ip-add-url').fill('ftp://x.com');
+  await page.locator('#clock-ip-add-ok').click();
+  await expect(page.locator('#clock-ip-set-err')).toHaveText('地址必须以 http:// 或 https:// 开头');
+  expect((await ipConfig()).sources.length).toBe(4);
+  // 关 cip.cc
+  await srcRow(0).locator('.clock-ip-src-on').uncheck();
+  await expect.poll(async () => (await ipConfig()).sources[0].enabled).toBe(false);
+  await closeSettings();
+  await openIp();
+  await expect(page.locator('#clock-ip-meta')).toHaveText(/^来源：ipify\u3000查询时间：/);
+  expect((await hook('publicIpCalls')).some((c) => c.url === CIP)).toBe(false);
+  await closeIp();
+  // 添加自定义源
+  await openIpSettings();
+  await page.locator('#clock-ip-add-open').click();
+  await page.locator('#clock-ip-add-name').fill('ifconfig');
+  await page.locator('#clock-ip-add-url').fill(IFCONFIG);
+  await page.locator('#clock-ip-add-ok').click();
+  await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP', 'ifconfig']);
+  await expect(page.locator('#clock-ip-set-err')).toHaveText('');
+  await closeSettings();
+  await openIp();
+  await page.locator('#clock-ip-detail-open').click();
+  const card = page.locator('#clock-ip-detail-text .clock-ip-src-card', { hasText: 'ifconfig' });
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('https://ifconfig.me/ip');
+  await expect(card.locator('.clock-ip-tag')).toHaveText('成功');
+  await expect(card).toContainText('IP：104.28.201.73');
+  expect((await hook('publicIpCalls')).find((c) => c.url === IFCONFIG).ua).toBe('curl/8');
+  await closeIp();
+  await resetIpConfig();
+});
+
+test('P7 0.1.107 设置：上移/下移改变主显示优先级；删除；恢复默认；最后一个启用的源不能关也不能删，提示「至少保留一个探测源」', async () => {
+  await resetIpConfig();
+  await hook('setPublicIpMock', { [CIP]: CIP_SAMPLE, [IPIFY]: '1.1.1.1', [IPINFO]: '{"ip":"2.2.2.2"}', [IPIP]: '当前 IP：3.3.3.3' });
+  await openIpSettings();
+  const err = page.locator('#clock-ip-set-err');
+  // 上移 / 下移
+  await srcRow(3).getByLabel('上移').click();
+  await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'IPIP', 'ipinfo']);
+  await srcRow(0).getByLabel('下移').click();
+  await expect.poll(srcNames).toEqual(['ipify', 'cip.cc', 'IPIP', 'ipinfo']);
+  expect((await ipConfig()).sources.map((s) => s.name)).toEqual(['ipify', 'cip.cc', 'IPIP', 'ipinfo']);
+  await closeSettings();
+  await openIp();
+  await expect(page.locator('#clock-ip-value')).toHaveText('IP：1.1.1.1');
+  await expect(page.locator('#clock-ip-meta')).toContainText('来源：ipify');
+  await closeIp();
+  // 删除后列表更新
+  await openIpSettings();
+  await srcRow(0).getByLabel('删除').click();
+  await expect.poll(srcNames).toEqual(['cip.cc', 'IPIP', 'ipinfo']);
+  // 只留一个启用的源，其余关掉
+  await srcRow(0).locator('.clock-ip-src-on').uncheck();
+  await expect.poll(async () => (await ipConfig()).sources[0].enabled).toBe(false);
+  await srcRow(1).locator('.clock-ip-src-on').uncheck();
+  await expect.poll(async () => (await ipConfig()).sources[1].enabled).toBe(false);
+  // 最后一个启用的源：关不掉
+  await srcRow(2).locator('.clock-ip-src-on').click();
+  await expect(err).toHaveText('至少保留一个探测源');
+  await expect(srcRow(2).locator('.clock-ip-src-on')).toBeChecked();
+  expect((await ipConfig()).sources[2].enabled).toBe(true);
+  // 也删不掉
+  await srcRow(2).getByLabel('删除').click();
+  await expect(err).toHaveText('至少保留一个探测源');
+  expect(await srcNames()).toEqual(['cip.cc', 'IPIP', 'ipinfo']);
+  expect((await ipConfig()).sources.length).toBe(3);
+  // 恢复默认
+  await page.locator('#clock-ip-reset').click();
+  await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
+  await expect(err).toHaveText('');
+  expect((await ipConfig()).sources.every((s) => s.enabled)).toBe(true);
+  await closeSettings();
   await hook('setPublicIpMock', null);
+  await hook('setNow', '2026-11-21T13:24:00');
+  await resetIpConfig();
 });
 
 test('C9 窗口仍为 580×432', async () => {

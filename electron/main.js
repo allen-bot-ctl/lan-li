@@ -75,7 +75,7 @@ const {
   labelForTimeZone,
   isValidTimeZone
 } = require('./world-clocks');
-const { lookupPublicIp } = require('./public-ip');
+const publicIp = require('./public-ip');
 const { buildTrayMenuTemplate } = require('./settings-menu');
 const { computePanelBounds } = require('./window-layout');
 const {
@@ -155,7 +155,7 @@ let weatherService = null;
 let weatherTimer = null;
 let weatherRefresher = null;
 let e2eWeatherFail = false;
-// E2E-only：公网 IP 两个源的假返回（字符串=正文，null=失败），正式运行恒为 null。
+// E2E-only：公网 IP 各 URL 的假返回（{url: 正文 | null | {status} | {hang} | {body, delayMs}}），正式运行恒为 null。
 let e2ePublicIpMock = null;
 const e2ePublicIpCalls = [];
 let e2eWeatherRefreshCalls = [];
@@ -1160,18 +1160,33 @@ function registerIpc() {
       : wallToTimestamp(input, zone.id);
   });
 
-  // 0.1.106 公网 IP：只在打开工具或点「重新查询」时由渲染层触发，主进程发请求。
+  // 0.1.107 公网 IP：只在打开工具或点「重新查询」时由渲染层触发；多个探测源在主进程并行请求。
   ipcMain.handle('net:publicIp', () => {
     const fetchImpl = E2E && e2ePublicIpMock
       ? (url, init) => {
         e2ePublicIpCalls.push({ url, ua: init && init.headers ? init.headers['User-Agent'] || '' : '' });
-        const body = url.includes('cip.cc') ? e2ePublicIpMock.cip : e2ePublicIpMock.ipify;
-        if (typeof body !== 'string') return Promise.reject(new Error('offline'));
-        const delay = Number(e2ePublicIpMock.delayMs) || 0;
-        return new Promise((resolve) => setTimeout(() => resolve({ ok: true, status: 200, text: () => Promise.resolve(body) }), delay));
+        const spec = Object.prototype.hasOwnProperty.call(e2ePublicIpMock, url) ? e2ePublicIpMock[url] : null;
+        if (spec === null || spec === undefined) return Promise.reject(new Error('offline'));
+        if (spec && spec.hang) return new Promise(() => {});
+        const status = spec && typeof spec === 'object' && spec.status ? spec.status : 200;
+        const body = typeof spec === 'string' ? spec : String(spec && spec.body != null ? spec.body : '');
+        const delay = spec && typeof spec === 'object' ? Number(spec.delayMs) || 0 : 0;
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: status < 400, status, text: () => Promise.resolve(body) }), delay));
       }
       : (url, init) => net.fetch(url, init);
-    return lookupPublicIp({ fetch: fetchImpl, now: () => currentNow() });
+    return publicIp.lookupPublicIp({ fetch: fetchImpl, config: publicIp.configFromPreferences(readPreferences()), now: () => currentNow() });
+  });
+  ipcMain.handle('publicIp:getConfig', () => publicIp.configFromPreferences(readPreferences()));
+  ipcMain.handle('publicIp:saveConfig', (_event, payload) => {
+    const checked = publicIp.validateConfig(payload);
+    if (!checked.ok) return checked;
+    if (!writePreferences({ ...readPreferences(), publicIpProbe: checked.config })) return { ok: false, error: '保存失败，请重试' };
+    return checked;
+  });
+  ipcMain.handle('publicIp:resetConfig', () => {
+    const config = publicIp.defaultConfig();
+    if (!writePreferences({ ...readPreferences(), publicIpProbe: config })) return { ok: false, error: '保存失败，请重试' };
+    return { ok: true, config };
   });
 
   ipcMain.handle('clipboard:write', (_event, text) => {

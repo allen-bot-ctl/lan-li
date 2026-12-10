@@ -247,18 +247,30 @@
     </div>
 
     <div class="quit-overlay" id="clock-ip-overlay" hidden>
-      <div class="quit-card clock-convert-card clock-stamp-card" role="dialog" aria-modal="true" aria-labelledby="clock-ip-title">
-        <div class="inbox-ai-head">
-          <div class="quit-title" id="clock-ip-title">公网 IP</div>
-          <button type="button" class="inbox-ai-x" id="clock-ip-close" aria-label="取消">×</button>
+      <div class="quit-card clock-convert-card clock-stamp-card clock-ip-card" id="clock-ip-card" role="dialog" aria-modal="true" aria-labelledby="clock-ip-title">
+        <div id="clock-ip-main">
+          <div class="inbox-ai-head">
+            <div class="quit-title" id="clock-ip-title">公网 IP</div>
+            <button type="button" class="inbox-ai-x" id="clock-ip-close" aria-label="取消">×</button>
+          </div>
+          <div class="clock-stamp-actions clock-ip-actions">
+            <button type="button" class="nav-pill clock-ip-btn clock-stamp-blue" id="clock-ip-refresh">重新查询</button>
+            <button type="button" class="nav-pill clock-ip-btn" id="clock-ip-detail-open">查看详细 ›</button>
+          </div>
+          <div class="clock-ip-hero">
+            <span class="clock-ip-big" id="clock-ip-value" tabindex="0"></span>
+            <button type="button" class="clock-result-copy" id="clock-ip-copy">复制</button>
+          </div>
+          <div class="clock-ip-meta" id="clock-ip-meta"></div>
         </div>
-        <div class="clock-stamp-actions clock-ip-actions">
-          <button type="button" class="nav-pill clock-ip-btn clock-stamp-blue" id="clock-ip-refresh">重新查询</button>
-          <button type="button" class="nav-pill clock-ip-btn" id="clock-ip-copy-ip">复制 IP</button>
+        <div id="clock-ip-detail" hidden>
+          <div class="inbox-ai-head clock-ip-detail-head">
+            <button type="button" class="clock-ip-back" id="clock-ip-back">‹ 返回</button>
+            <div class="quit-title" id="clock-ip-detail-title">公网 IP · 详细</div>
+            <button type="button" class="inbox-ai-x" id="clock-ip-detail-close" aria-label="取消">×</button>
+          </div>
+          <div class="clock-ip-detail-body" id="clock-ip-detail-text" tabindex="0"></div>
         </div>
-        <div class="clock-convert-result clock-result-box clock-ip-result" id="clock-ip-result"><span class="clock-result-text" id="clock-ip-result-text" tabindex="0"></span><button type="button" class="clock-result-copy" id="clock-ip-copy">复制</button></div>
-        <div class="clock-ip-note" id="clock-ip-note" hidden>仅获取到 IP</div>
-        <div class="clock-convert-label clock-ip-meta" id="clock-ip-meta"></div>
       </div>
     </div>
 
@@ -751,6 +763,23 @@
         <div class="picker-list picker-results" id="clock-search-results" role="listbox" aria-label="搜索时区"></div>
         <div class="picker-section-label">已添加城市</div>
         <div class="picker-added-list" id="clock-added-list"></div>
+        <section class="clock-ip-settings" id="clock-ip-settings" aria-labelledby="clock-ip-settings-title">
+          <h3 class="clock-ip-settings-title" id="clock-ip-settings-title">公网 IP 探测源</h3>
+          <div class="clock-ip-src-list" id="clock-ip-src-list"></div>
+          <p class="clock-ip-set-hint">查询时所有已启用的源同时请求；主面板显示排在最前且成功的源。至少保留一个启用的源。</p>
+          <button class="clock-ip-add-link" id="clock-ip-add-open" type="button">+ 添加探测源</button>
+          <div class="clock-ip-add" id="clock-ip-add">
+            <input id="clock-ip-add-name" type="text" placeholder="名称" maxlength="20" autocomplete="off" spellcheck="false" aria-label="探测源名称">
+            <input id="clock-ip-add-url" type="text" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="探测源地址">
+            <button class="nav-pill tags-add-btn" id="clock-ip-add-ok" type="button">添加</button>
+          </div>
+          <div class="tags-err" id="clock-ip-set-err" role="alert"></div>
+          <div class="clock-ip-foot">
+            <span class="clock-ip-foot-hint">每个源超时 5 秒</span>
+            <button class="nav-pill tags-add-btn" id="clock-ip-reset" type="button">恢复默认</button>
+          </div>
+        </section>
+      </section>
       </section>
     </div>
 

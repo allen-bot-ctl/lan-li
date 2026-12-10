@@ -1318,35 +1318,88 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// 0.1.106 公网 IP：打开即查一次，「重新查询」再查；不在后台查，不存历史。
+// 0.1.107 公网 IP：打开即查一次；「查看详细」会重新并发请求所有启用的源；不在后台查，不存历史。
 const clockIp = document.getElementById('clock-ip');
 const clockIpOverlay = document.getElementById('clock-ip-overlay');
-const clockIpResult = document.getElementById('clock-ip-result');
-const clockIpRefresh = document.getElementById('clock-ip-refresh');
-const clockIpCopyIp = document.getElementById('clock-ip-copy-ip');
-const clockIpNote = document.getElementById('clock-ip-note');
+const clockIpCard = document.getElementById('clock-ip-card');
+const clockIpMain = document.getElementById('clock-ip-main');
+const clockIpDetail = document.getElementById('clock-ip-detail');
+const clockIpDetailText = document.getElementById('clock-ip-detail-text');
+const clockIpValueEl = document.getElementById('clock-ip-value');
+const clockIpCopy = document.getElementById('clock-ip-copy');
 const clockIpMeta = document.getElementById('clock-ip-meta');
+const clockIpRefresh = document.getElementById('clock-ip-refresh');
+const clockIpDetailOpen = document.getElementById('clock-ip-detail-open');
 let clockIpValue = '';
 let clockIpSeq = 0;
+let clockIpLast = null;
 
-function renderClockIp(r) {
-  clockIpResult.classList.toggle('clock-ip-fail', !(r && r.ok));
-  if (!r || !r.ok) {
-    clockIpValue = '';
-    setClockResultText(clockIpResult, (r && r.text) || '查询失败，请检查网络');
-    clockIpNote.hidden = true;
-    clockIpMeta.textContent = '';
-    clockIpCopyIp.disabled = true;
+// ipinfo 等常见 JSON 键的中文名；不认识的键原样显示。
+const CLOCK_IP_LABELS = { city: '城市', region: '地区', country: '国家', org: '运营商', timezone: '时区', loc: '位置', postal: '邮编', hostname: '主机名' };
+
+function ipEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function renderClockIpDetail(res) {
+  clockIpDetailText.textContent = '';
+  const results = (res && res.results) || [];
+  if (res && res.ok && res.mismatch) {
+    clockIpDetailText.appendChild(ipEl('div', 'clock-ip-warn', '不同探测源返回的 IP 不一致，可能经过了代理或分流'));
+  }
+  if (!results.length) {
+    clockIpDetailText.appendChild(ipEl('div', 'clock-ip-empty', '没有启用的探测源'));
     return;
   }
-  clockIpValue = r.ip;
-  const lines = [`IP：${r.ip}`];
-  (r.places || []).forEach((p, i) => lines.push(`${i === 0 ? '地址：' : '\u3000\u3000\u3000'}${p}`));
-  if (r.isp) lines.push(`运营商：${r.isp}`);
-  setClockResultText(clockIpResult, lines.join('\n'));
-  clockIpNote.hidden = !r.ipOnly;
-  clockIpMeta.textContent = `来源：${r.source}\u3000查询时间：${r.time}`;
-  clockIpCopyIp.disabled = false;
+  results.forEach((r) => {
+    const card = ipEl('div', 'clock-ip-src-card');
+    const head = ipEl('div', 'clock-ip-src-head');
+    head.append(
+      ipEl('b', 'clock-ip-src-title', r.name),
+      ipEl('span', `clock-ip-tag ${r.status === 'ok' ? 'ok' : 'bad'}`, r.status === 'ok' ? '成功' : (r.status === 'timeout' ? '超时' : '失败')),
+      ipEl('span', 'clock-ip-ms', `${r.ms} ms`)
+    );
+    card.append(head, ipEl('div', 'clock-ip-src-url', r.url));
+    if (r.status === 'ok') {
+      card.appendChild(ipEl('div', 'clock-ip-src-ip', `IP：${r.ip}`));
+      const fields = r.fields || [];
+      if (fields.length) {
+        const dl = ipEl('dl', 'clock-ip-fields');
+        fields.forEach(([k, v]) => {
+          if (k) {
+            dl.append(ipEl('dt', '', `${CLOCK_IP_LABELS[k] || k}：`), ipEl('dd', '', v));
+          } else {
+            dl.appendChild(ipEl('dd', 'clock-ip-raw', v));
+          }
+        });
+        card.appendChild(dl);
+      }
+    } else {
+      card.appendChild(ipEl('div', 'clock-ip-fail', r.reason || '查询失败'));
+    }
+    clockIpDetailText.appendChild(card);
+  });
+}
+
+function showClockIpDetail(on) {
+  clockIpMain.hidden = on;
+  clockIpDetail.hidden = !on;
+  clockIpCard.classList.toggle('is-detail', on);
+}
+
+function renderClockIp(res) {
+  const ok = Boolean(res && res.ok);
+  clockIpValueEl.classList.toggle('is-fail', !ok);
+  clockIpValueEl.classList.remove('is-busy');
+  clockIpValue = ok ? res.ip : '';
+  clockIpValueEl.textContent = ok ? `IP：${res.ip}` : ((res && res.text) || '查询失败，请检查网络');
+  clockIpCopy.hidden = !ok;
+  clockIpMeta.textContent = ok ? `来源：${res.source}\u3000查询时间：${res.time}` : '';
+  clockIpLast = res;
+  renderClockIpDetail(res);
 }
 
 function queryClockIp() {
@@ -1354,24 +1407,30 @@ function queryClockIp() {
   clockIpValue = '';
   clockIpRefresh.disabled = true;
   clockIpRefresh.textContent = '查询中…';
-  clockIpCopyIp.disabled = true;
-  clockIpResult.classList.remove('clock-ip-fail');
-  setClockResultText(clockIpResult, '查询中…');
-  clockIpNote.hidden = true;
+  clockIpDetailOpen.disabled = true;
+  clockIpValueEl.classList.remove('is-fail');
+  clockIpValueEl.classList.add('is-busy');
+  clockIpValueEl.textContent = '查询中…';
+  clockIpCopy.hidden = true;
   clockIpMeta.textContent = '';
-  api.publicIp().catch(() => null).then((r) => {
+  clockIpDetailText.textContent = '';
+  clockIpDetailText.appendChild(ipEl('div', 'clock-ip-empty', '查询中…'));
+  return api.publicIp().catch(() => null).then((r) => {
     if (seq !== clockIpSeq) return;
     renderClockIp(r);
     clockIpRefresh.disabled = false;
     clockIpRefresh.textContent = '重新查询';
+    clockIpDetailOpen.disabled = false;
   });
 }
 
 function closeClockIp() {
   clockIpSeq += 1;
   clockIpOverlay.hidden = true;
+  showClockIpDetail(false);
   clockIpRefresh.disabled = false;
   clockIpRefresh.textContent = '重新查询';
+  clockIpDetailOpen.disabled = false;
 }
 
 clockIp.addEventListener('click', (event) => {
@@ -1379,17 +1438,24 @@ clockIp.addEventListener('click', (event) => {
   event.stopPropagation();
   hideIconTooltip();
   clockIpOverlay.hidden = false;
+  showClockIpDetail(false);
   queryClockIp();
 });
 document.getElementById('clock-ip-close').addEventListener('click', closeClockIp);
+document.getElementById('clock-ip-detail-close').addEventListener('click', closeClockIp);
 clockIpRefresh.addEventListener('click', () => { if (!clockIpRefresh.disabled) queryClockIp(); });
-clockIpCopyIp.addEventListener('click', () => {
+clockIpDetailOpen.addEventListener('click', () => {
+  if (clockIpDetailOpen.disabled) return;
+  showClockIpDetail(true);
+  queryClockIp();
+});
+document.getElementById('clock-ip-back').addEventListener('click', () => showClockIpDetail(false));
+clockIpCopy.addEventListener('click', () => {
   if (!clockIpValue) return;
   api.writeClipboardText(clockIpValue).then(() => {
     showToast({ type: 'success', title: '已复制' });
   }).catch(() => {});
 });
-document.getElementById('clock-ip-copy').addEventListener('click', () => copyClockResult(clockIpResult));
 clockIpOverlay.addEventListener('click', (event) => {
   if (event.target === clockIpOverlay) closeClockIp();
 });
@@ -1399,6 +1465,98 @@ document.addEventListener('keydown', (event) => {
     closeClockIp();
   }
 });
+
+// 0.1.107 设置 → 世界时钟 → 公网 IP 探测源：开关、顺序、删除、添加、恢复默认；校验不过不保存并提示。
+const clockIpSrcList = document.getElementById('clock-ip-src-list');
+const clockIpSetErr = document.getElementById('clock-ip-set-err');
+let clockIpCfg = null;
+
+function setClockIpErr(text) { clockIpSetErr.textContent = text || ''; }
+
+function clockIpPayload(mut) {
+  const next = { sources: clockIpCfg.sources.map((s) => ({ ...s })) };
+  mut(next);
+  return next;
+}
+
+// 保存成功才更新状态；失败只提示，界面回到已保存的状态。
+function saveClockIpCfg(next) {
+  return api.savePublicIpConfig(next).then((r) => {
+    if (!r || !r.ok) {
+      renderClockIpSettings();
+      setClockIpErr((r && r.error) || '保存失败，请重试');
+      return false;
+    }
+    setClockIpErr('');
+    clockIpCfg = r.config;
+    renderClockIpSettings();
+    return true;
+  }).catch(() => { setClockIpErr('保存失败，请重试'); return false; });
+}
+
+function clockIpIconBtn(label, text, cls, disabled, onClick) {
+  const b = ipEl('button', `clock-ip-iconbtn ${cls}`, text);
+  b.type = 'button';
+  b.setAttribute('aria-label', label);
+  b.disabled = disabled;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderClockIpSettings() {
+  if (!clockIpCfg) return;
+  clockIpSrcList.textContent = '';
+  const n = clockIpCfg.sources.length;
+  clockIpCfg.sources.forEach((src, i) => {
+    const row = ipEl('div', 'clock-ip-src');
+    const sw = document.createElement('input');
+    sw.type = 'checkbox';
+    sw.className = 'clock-ip-src-on';
+    sw.checked = src.enabled !== false;
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-label', `启用 ${src.name}`);
+    sw.addEventListener('change', () => {
+      saveClockIpCfg(clockIpPayload((c) => { c.sources[i].enabled = sw.checked; }));
+    });
+    const move = (d) => saveClockIpCfg(clockIpPayload((c) => { const [m] = c.sources.splice(i, 1); c.sources.splice(i + d, 0, m); }));
+    row.append(
+      sw,
+      ipEl('span', 'clock-ip-src-name', src.name),
+      ipEl('span', 'clock-ip-src-urltext', src.url),
+      clockIpIconBtn('上移', '↑', '', i === 0, () => move(-1)),
+      clockIpIconBtn('下移', '↓', '', i === n - 1, () => move(1)),
+      clockIpIconBtn('删除', '×', 'is-del', false, () => saveClockIpCfg(clockIpPayload((c) => { c.sources.splice(i, 1); })))
+    );
+    clockIpSrcList.appendChild(row);
+  });
+}
+
+function loadClockIpSettings() {
+  setClockIpErr('');
+  api.publicIpConfig().then((cfg) => { clockIpCfg = cfg; renderClockIpSettings(); }).catch(() => {});
+}
+
+document.getElementById('clock-ip-add-open').addEventListener('click', () => {
+  document.getElementById('clock-ip-add-name').focus();
+});
+document.getElementById('clock-ip-add-ok').addEventListener('click', () => {
+  const nameEl = document.getElementById('clock-ip-add-name');
+  const urlEl = document.getElementById('clock-ip-add-url');
+  saveClockIpCfg(clockIpPayload((c) => { c.sources.push({ name: nameEl.value, url: urlEl.value, enabled: true }); })).then((ok) => {
+    if (!ok) return;
+    nameEl.value = '';
+    urlEl.value = '';
+  });
+});
+document.getElementById('clock-ip-reset').addEventListener('click', () => {
+  api.resetPublicIpConfig().then((r) => {
+    if (!r || !r.ok) { setClockIpErr((r && r.error) || '保存失败，请重试'); return; }
+    setClockIpErr('');
+    clockIpCfg = r.config;
+    renderClockIpSettings();
+  }).catch(() => {});
+});
+
 
 clockPickerClose.addEventListener('click', () => {
   closeClockEditor();
@@ -1483,6 +1641,7 @@ function selectSettingsTab(tab) {
   if (tab === 'reader' && typeof renderReaderSettings === 'function') renderReaderSettings();
   document.getElementById('settings-page-llm').hidden = tab !== 'llm';
   if (tab === 'llm' && typeof renderModelSettings === 'function') renderModelSettings();
+  if (tab === 'clocks') loadClockIpSettings();
   const embedded = EMBEDDED[tab];
   if (embedded) {
     embedded[0].classList.add('is-embedded');
