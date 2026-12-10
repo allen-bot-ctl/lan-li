@@ -420,6 +420,7 @@ test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，1
   const stamp = await input.inputValue();
   const expected = await page.evaluate((v) => window.lanli.stampClock({ input: v, mode: 'toWall' }), stamp);
   await expect(result).toHaveText(expected.text);
+  expect(await result.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
   await expect(result).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   await page.locator('#clock-stamp-close').click();
   await expect(page.locator('#clock-stamp-overlay')).toBeHidden();

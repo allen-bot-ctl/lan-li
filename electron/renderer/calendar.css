@@ -2067,6 +2067,9 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 }
 
 .clock-convert-result {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
   margin-top: 12px;
   padding: 8px 10px;
   border-radius: 8px;
