@@ -1252,7 +1252,7 @@ function submitClockStamp(mode) {
   api.stampClock({ input: clockStampInput.value, mode }).then((result) => {
     if (!result || !result.ok) {
       clearClockStampResult();
-      showToast({ type: 'warning', title: mode === 'toWall' ? '请输入 10 位或 13 位时间戳' : '请输入日期时间' });
+      showToast({ type: 'warning', title: mode === 'toWall' ? '请输入时间戳' : '请输入日期时间' });
       return;
     }
     clockStampResult.textContent = result.text;
@@ -1271,10 +1271,20 @@ document.getElementById('clock-stamp-to-wall').addEventListener('click', () => s
 document.getElementById('clock-stamp-now').addEventListener('click', () => {
   api.stampClockContext().then((ctx) => {
     clockStampInput.value = ctx && ctx.now ? ctx.now : '';
+    if (ctx && ctx.nowText) {
+      clockStampResult.textContent = ctx.nowText;
+      clockStampResult.hidden = false;
+    } else {
+      clearClockStampResult();
+    }
     clockStampInput.focus();
   }).catch(() => {});
 });
-document.getElementById('clock-stamp-clear').addEventListener('click', clearClockStampResult);
+document.getElementById('clock-stamp-clear').addEventListener('click', () => {
+  clockStampInput.value = '';
+  clearClockStampResult();
+  clockStampInput.focus();
+});
 clockStampInput.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();

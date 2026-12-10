@@ -1115,10 +1115,13 @@ function registerIpc() {
 
   ipcMain.handle('clocks:stampContext', () => {
     const zone = stampZone();
+    const now = String(Math.floor(currentNow().getTime() / 1000));
+    const wall = timestampToWall(now, zone.id);
     return {
       zoneId: zone.id,
       zoneLabel: zone.label,
-      now: String(Math.floor(currentNow().getTime() / 1000))
+      now,
+      nowText: wall.ok ? wall.text : ''
     };
   });
 

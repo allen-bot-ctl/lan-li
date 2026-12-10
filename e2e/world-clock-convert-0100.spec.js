@@ -410,8 +410,17 @@ test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，1
   await page.screenshot({ path: path.join(SHOTS, '104-stamp.png') });
   await page.locator('#clock-stamp-clear').click();
   await expect(result).toBeHidden();
+  await expect(input).toHaveValue('');
+  await input.fill('12345');
+  await page.locator('#clock-stamp-to-wall').click();
+  await expect(page.locator('#toast')).toContainText('请输入时间戳');
+  await expect(result).toBeHidden();
   await page.locator('#clock-stamp-now').click();
   await expect(input).toHaveValue(/^\d{10}$/);
+  const stamp = await input.inputValue();
+  const expected = await page.evaluate((v) => window.lanli.stampClock({ input: v, mode: 'toWall' }), stamp);
+  await expect(result).toHaveText(expected.text);
+  await expect(result).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   await page.locator('#clock-stamp-close').click();
   await expect(page.locator('#clock-stamp-overlay')).toBeHidden();
 });
