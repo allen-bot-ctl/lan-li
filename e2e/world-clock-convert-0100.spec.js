@@ -258,7 +258,7 @@ test('C5 打开弹框预填当前时区此刻，源时区默认当前时区，�
   await page.locator('#clock-convert-close').click();
   await expect(overlay).toBeHidden();
   await expect(page.locator('#clock-convert-result')).toBeHidden();
-  await expect(page.locator('#clock-convert-result')).toHaveText('');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('');
 });
 
 test('C6 目标下拉已添加项在前，默认选中第一个非当前时区的已添加时钟', async () => {
@@ -295,11 +295,11 @@ test('C7 固定用例转换结果为东京次日 03:24，弹框不关闭，可�
   await page.locator('#clock-convert-target').selectOption({ label: '东京' });
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#clock-convert-result')).toBeVisible();
-  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('东京  2026-11-22 03:24');
   await expect(page.locator('#clock-convert-overlay')).toBeVisible();
   await page.locator('#clock-convert-input').fill('2026-11-21 14:24');
   await page.locator('#clock-convert-submit').click();
-  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 04:24');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('东京  2026-11-22 04:24');
   await page.screenshot({ path: path.join(SHOTS, '100-convert-result.png') });
 });
 
@@ -313,7 +313,7 @@ test('C8 清空输入再转换：弹框不关，无结果行，toast「请输入
   await page.locator('#clock-convert-submit').click();
   await expect(overlay).toBeVisible();
   await expect(page.locator('#clock-convert-result')).toBeHidden();
-  await expect(page.locator('#clock-convert-result')).toHaveText('');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('');
   await expect(page.locator('#toast')).toBeVisible();
   await expect(page.locator('#toast-title')).toHaveText('请输入日期时间');
   await page.locator('#clock-convert-close').click();
@@ -329,7 +329,7 @@ test('C10 打开后不改预填即可转换成功，结果为东京次日 03:24'
   await page.locator('#clock-convert-target').selectOption({ label: '东京' });
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#clock-convert-result')).toBeVisible();
-  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('东京  2026-11-22 03:24');
   await expect(page.locator('#clock-convert-overlay')).toBeVisible();
   await page.locator('#clock-convert-close').click();
   await expect(page.locator('#clock-convert-overlay')).toBeHidden();
@@ -347,7 +347,7 @@ test('C11 常见地区格式（含秒和 AM/PM）可转换，无法识别才提�
   await page.locator('#clock-convert-target').selectOption({ label: '北京' });
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#clock-convert-result')).toBeVisible();
-  await expect(page.locator('#clock-convert-result')).toHaveText('北京  2026-12-07 01:29');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('北京  2026-12-07 01:29');
   await expect(page.locator('#clock-convert-overlay')).toBeVisible();
   await page.locator('#clock-convert-input').fill('完全不是日期');
   await page.locator('#clock-convert-submit').click();
@@ -367,7 +367,7 @@ test('C12 源时区改为东京后，同一墙钟转到北京结果不同', asyn
   await page.locator('#clock-convert-target').selectOption({ label: '北京' });
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#clock-convert-result')).toBeVisible();
-  await expect(page.locator('#clock-convert-result')).toHaveText('北京  2026-11-21 12:24');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('北京  2026-11-21 12:24');
   await page.locator('#clock-convert-close').click();
   await expect(page.locator('#clock-convert-overlay')).toBeHidden();
 });
@@ -382,7 +382,7 @@ test('C13 带 Z 的 ISO 不论源时区，都按绝对时刻转换', async () =>
   await page.locator('#clock-convert-target').selectOption({ label: '东京' });
   await page.locator('#clock-convert-submit').click();
   await expect(page.locator('#clock-convert-result')).toBeVisible();
-  await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
+  await expect(page.locator('#clock-convert-result-text')).toHaveText('东京  2026-11-22 03:24');
   await page.locator('#clock-convert-close').click();
   await expect(page.locator('#clock-convert-overlay')).toBeHidden();
 });
@@ -398,15 +398,16 @@ test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，1
   }
   const input = page.locator('#clock-stamp-input');
   const result = page.locator('#clock-stamp-result');
+  const resultText = page.locator('#clock-stamp-result-text');
   await input.fill('1796871368');
   await page.locator('#clock-stamp-to-wall').click();
-  await expect(result).toHaveText('2026-12-09 21:56:08');
+  await expect(resultText).toHaveText('2026-12-09 21:56:08');
   await input.fill('1796871368000');
   await page.locator('#clock-stamp-to-wall').click();
-  await expect(result).toHaveText('2026-12-09 21:56:08');
+  await expect(resultText).toHaveText('2026-12-09 21:56:08');
   await input.fill('2026-12-09 21:56:08');
   await page.locator('#clock-stamp-to-stamp').click();
-  await expect(result).toHaveText('1796871368');
+  await expect(resultText).toHaveText('1796871368');
   await page.screenshot({ path: path.join(SHOTS, '104-stamp.png') });
   await page.locator('#clock-stamp-clear').click();
   await expect(result).toBeHidden();
@@ -419,11 +420,34 @@ test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，1
   await expect(input).toHaveValue(/^\d{10}$/);
   const stamp = await input.inputValue();
   const expected = await page.evaluate((v) => window.lanli.stampClock({ input: v, mode: 'toWall' }), stamp);
-  await expect(result).toHaveText(expected.text);
-  expect(await result.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
-  await expect(result).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  await expect(resultText).toHaveText(expected.text);
+  expect(await resultText.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+  await expect(resultText).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   await page.locator('#clock-stamp-close').click();
   await expect(page.locator('#clock-stamp-overlay')).toBeHidden();
+});
+
+test('S2 0.1.105 结果区「复制」按钮把整段结果写进剪贴板，四个按钮右缘与输入框对齐', async () => {
+  await showUnpinned();
+  await revealToolbar();
+  await page.locator('#clock-stamp').click();
+  await expect(page.locator('#clock-stamp-overlay')).toBeVisible();
+  const input = page.locator('#clock-stamp-input');
+  await input.fill('1796871368');
+  await page.locator('#clock-stamp-to-wall').click();
+  await expect(page.locator('#clock-stamp-result-text')).toHaveText('2026-12-09 21:56:08');
+  await hook('setClipboardText', '');
+  await page.locator('#clock-stamp-copy').click();
+  await expect.poll(() => hook('readClipboardText')).toBe('2026-12-09 21:56:08');
+  await expect(page.locator('#toast')).toContainText('已复制');
+  const edges = await page.evaluate(() => {
+    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return Math.round(b.right); };
+    return { input: r('#clock-stamp-input'), red: r('#clock-stamp-clear'), result: r('#clock-stamp-result') };
+  });
+  expect(Math.abs(edges.red - edges.input)).toBeLessThanOrEqual(1);
+  expect(Math.abs(edges.result - edges.input)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: path.join(SHOTS, '105-stamp-copy.png') });
+  await page.locator('#clock-stamp-close').click();
 });
 
 test('C9 窗口仍为 580×432', async () => {

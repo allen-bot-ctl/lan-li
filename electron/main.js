@@ -467,7 +467,29 @@ function createCalendarWindow() {
     sendUpdateNotice();
   });
 
+  // 0.1.105 应用菜单为 null，macOS 下没有编辑菜单；结果区和输入框的右键给「复制」「全选」。
+  calendarWindow.webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable && !params.selectionText) return;
+    const items = params.isEditable
+      ? [{ role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' }, { type: 'separator' }, { role: 'selectAll', label: '全选' }]
+      : [{ role: 'copy', label: '复制' }, { role: 'selectAll', label: '全选' }];
+    Menu.buildFromTemplate(items).popup({ window: calendarWindow });
+  });
+
   calendarWindow.webContents.on('before-input-event', (event, input) => {
+    // 0.1.105 没有编辑菜单时 ⌘C / ⌘A 不生效；有选中文字或在输入框里时由这里复制、全选。
+    if (input.type === 'keyDown' && input.meta && !input.alt && !input.shift && !input.control) {
+      const key = String(input.key || '').toLowerCase();
+      if (key === 'c' || key === 'a') {
+        calendarWindow.webContents.executeJavaScript(
+          `(() => { const el = document.activeElement; const inField = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'); const sel = String(window.getSelection() || ''); const inResult = el && el.closest && el.closest('.clock-convert-result'); return inField || Boolean(inResult) || sel.length > 0; })()`
+        ).then((ok) => {
+          if (!ok) return;
+          if (key === 'c') calendarWindow.webContents.copy();
+          else calendarWindow.webContents.selectAll();
+        }).catch(() => {});
+      }
+    }
     if (input.type === 'keyDown' && (input.key === 'Escape' || input.key === 'Esc')) {
       event.preventDefault();
       if (promptAiOpen) {
@@ -1132,6 +1154,11 @@ function registerIpc() {
     return mode === 'toWall'
       ? timestampToWall(input, zone.id)
       : wallToTimestamp(input, zone.id);
+  });
+
+  ipcMain.handle('clipboard:write', (_event, text) => {
+    clipboard.writeText(typeof text === 'string' ? text : '');
+    return true;
   });
 
   ipcMain.on('pointer:enter', () => {

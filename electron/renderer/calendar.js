@@ -1145,13 +1145,13 @@ function fillConvertSelect(select, options, selected, relabelCurrent) {
 function closeClockConvert() {
   clockConvertOverlay.hidden = true;
   clockConvertResult.hidden = true;
-  clockConvertResult.textContent = '';
+  setClockResultText(clockConvertResult, '');
 }
 
 function openClockConvert() {
   hideIconTooltip();
   clockConvertResult.hidden = true;
-  clockConvertResult.textContent = '';
+  setClockResultText(clockConvertResult, '');
   api.convertClockContext().then((ctx) => {
     clockConvertInput.value = ctx && ctx.input ? ctx.input : '';
     const options = ctx && Array.isArray(ctx.options) ? ctx.options : [];
@@ -1184,15 +1184,15 @@ function submitClockConvert() {
   }).then((result) => {
     if (!result || !result.ok) {
       clockConvertResult.hidden = true;
-      clockConvertResult.textContent = '';
+      setClockResultText(clockConvertResult, '');
       showToast({ type: 'warning', title: '请输入日期时间' });
       return;
     }
-    clockConvertResult.textContent = result.text;
+    setClockResultText(clockConvertResult, result.text);
     clockConvertResult.hidden = false;
   }).catch(() => {
     clockConvertResult.hidden = true;
-    clockConvertResult.textContent = '';
+    setClockResultText(clockConvertResult, '');
     showToast({ type: 'warning', title: '请输入日期时间' });
   });
 }
@@ -1225,10 +1225,26 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+
+// 0.1.105 结果区带「复制」按钮，文字写进内部 span，避免清掉按钮。
+function setClockResultText(box, text) {
+  const span = box.querySelector('.clock-result-text');
+  (span || box).textContent = text;
+}
+
+function copyClockResult(box) {
+  const span = box.querySelector('.clock-result-text');
+  const text = ((span || box).textContent || '').trim();
+  if (!text) return;
+  api.writeClipboardText(text).then(() => {
+    showToast({ type: 'success', title: '已复制' });
+  }).catch(() => {});
+}
+
 // 0.1.104 时间戳转换
 function clearClockStampResult() {
   clockStampResult.hidden = true;
-  clockStampResult.textContent = '';
+  setClockResultText(clockStampResult, '');
 }
 
 function closeClockStamp() {
@@ -1255,7 +1271,7 @@ function submitClockStamp(mode) {
       showToast({ type: 'warning', title: mode === 'toWall' ? '请输入时间戳' : '请输入日期时间' });
       return;
     }
-    clockStampResult.textContent = result.text;
+    setClockResultText(clockStampResult, result.text);
     clockStampResult.hidden = false;
   }).catch(() => clearClockStampResult());
 }
@@ -1266,13 +1282,15 @@ clockStamp.addEventListener('click', (event) => {
   openClockStamp();
 });
 document.getElementById('clock-stamp-close').addEventListener('click', closeClockStamp);
+document.getElementById('clock-stamp-copy').addEventListener('click', () => copyClockResult(clockStampResult));
+document.getElementById('clock-convert-copy').addEventListener('click', () => copyClockResult(clockConvertResult));
 document.getElementById('clock-stamp-to-stamp').addEventListener('click', () => submitClockStamp('toStamp'));
 document.getElementById('clock-stamp-to-wall').addEventListener('click', () => submitClockStamp('toWall'));
 document.getElementById('clock-stamp-now').addEventListener('click', () => {
   api.stampClockContext().then((ctx) => {
     clockStampInput.value = ctx && ctx.now ? ctx.now : '';
     if (ctx && ctx.nowText) {
-      clockStampResult.textContent = ctx.nowText;
+      setClockResultText(clockStampResult, ctx.nowText);
       clockStampResult.hidden = false;
     } else {
       clearClockStampResult();

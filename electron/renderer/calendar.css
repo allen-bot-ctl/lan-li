@@ -2083,8 +2083,30 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
   display: none;
 }
 
+/* 0.1.105 结果区右侧「复制」小按钮；结果文字可单独选中。 */
+.clock-convert-result.clock-result-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clock-convert-result.clock-result-box[hidden] { display: none; }
+.clock-result-text { flex: 1 1 auto; min-width: 0; user-select: text; -webkit-user-select: text; }
+.clock-result-copy {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(60, 180, 100, 0.28);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 22px;
+  cursor: pointer;
+  user-select: none;
+}
+
 /* 0.1.104 时间戳转换：四个按钮按截图，蓝/白/红。 */
-.clock-stamp-card { width: 340px; }
+.clock-stamp-card { width: 356px; }
 .clock-stamp-zone { margin-top: 10px; }
 .clock-stamp-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .clock-stamp-actions .clock-stamp-btn { height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
