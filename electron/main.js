@@ -1308,6 +1308,7 @@ function registerE2eHooks() {
     windowVisible() { return Boolean(calendarWindow && !calendarWindow.isDestroyed() && calendarWindow.isVisible()); },
     setClipboardText(t) { clipboard.writeText(String(t)); return true; },
     readClipboardText() { return clipboard.readText(); },
+    sendKey(a) { const wc = calendarWindow.webContents; wc.focus(); wc.sendInputEvent({ type: 'keyDown', keyCode: a.key, modifiers: a.modifiers }); wc.sendInputEvent({ type: 'keyUp', keyCode: a.key, modifiers: a.modifiers }); return true; },
     inboxCopyCalls() { return inbox.e2e.copyCalls(); },
     setInboxRelinkPath(p) { return inbox.e2e.setRelinkPath(p); },
     inboxAddTag(a) { return inbox.store.addTag(a.id, a.tag); },

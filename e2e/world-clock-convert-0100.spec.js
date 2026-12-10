@@ -449,6 +449,28 @@ test('S2 0.1.105 结果区「复制」按钮把整段结果写进剪贴板，四
   await page.locator('#clock-stamp-close').click();
 });
 
+test('S3 0.1.105 鼠标拖选结果后按 ⌘C，剪贴板是选中的结果', async () => {
+  await showUnpinned();
+  await revealToolbar();
+  await page.locator('#clock-stamp').click();
+  await expect(page.locator('#clock-stamp-overlay')).toBeVisible();
+  await page.locator('#clock-stamp-input').fill('1796871368');
+  await page.locator('#clock-stamp-to-wall').click();
+  const text = page.locator('#clock-stamp-result-text');
+  await expect(text).toHaveText('2026-12-09 21:56:08');
+  const box = await text.boundingBox();
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const selected = await page.evaluate(() => String(window.getSelection()));
+  expect(selected).toBe('2026-12-09 21:56:08');
+  await hook('setClipboardText', '');
+  await hook('sendKey', { key: 'c', modifiers: ['meta'] });
+  await expect.poll(() => hook('readClipboardText')).toBe('2026-12-09 21:56:08');
+  await page.locator('#clock-stamp-close').click();
+});
+
 test('C9 窗口仍为 580×432', async () => {
   await showUnpinned();
   const bounds = await mainEval(({ BrowserWindow }) =>
