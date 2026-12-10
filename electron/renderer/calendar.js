@@ -366,7 +366,12 @@ function fitEmbeddedClockResults() {
   const row = first.getBoundingClientRect().height;
   const cs = getComputedStyle(el);
   const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  const avail = el.clientHeight - pad;
+  // 0.1.107 下面还有「公网 IP 探测源」卡片（滚动后可见），所以按设置页卡片可见高度算，不按被挤压后的自身高度算。
+  const sheet = el.closest('.picker-sheet');
+  const sr = sheet.getBoundingClientRect();
+  const top = el.getBoundingClientRect().top - sr.top - sheet.clientTop + sheet.scrollTop;
+  const borders = el.offsetHeight - el.clientHeight;
+  const avail = sheet.clientHeight - parseFloat(getComputedStyle(sheet).paddingBottom) - top - borders - pad;
   if (!(row > 0) || !(avail > row)) return;
   el.style.flex = '0 0 auto';
   el.style.height = `${Math.floor(avail / row) * row + pad}px`;

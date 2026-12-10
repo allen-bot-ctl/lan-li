@@ -2262,4 +2262,3 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .clock-ip-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sheet-border); }
 .clock-ip-foot-hint { font-size: 12px; color: var(--muted); }
 .clock-ip-foot .nav-pill { margin-left: auto; }
-.picker-overlay.is-embedded#clock-picker .picker-results { min-height: 96px; }
