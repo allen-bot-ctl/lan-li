@@ -2203,3 +2203,14 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
   align-items: flex-start;
   justify-content: flex-start;
 }
+
+/* 0.1.106 公网 IP：沿用时间戳转换弹框（340px、按钮从左排、间距 6px）。 */
+.clock-stamp-actions .clock-ip-btn { height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.clock-stamp-actions .clock-ip-btn:disabled { opacity: 0.6; cursor: default; }
+.clock-ip-result { align-items: flex-start; }
+.clock-ip-result .clock-result-text { white-space: pre-line; word-break: break-all; }
+.clock-ip-result.clock-ip-fail { background: rgba(217, 83, 79, 0.14); }
+.clock-ip-note { margin-top: 6px; color: var(--muted-strong); font-size: 11px; }
+.clock-ip-note[hidden] { display: none; }
+.clock-ip-meta { margin-top: 8px; font-size: 11px; }
+.clock-ip-meta:empty { display: none; }

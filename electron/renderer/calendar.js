@@ -1318,6 +1318,88 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// 0.1.106 公网 IP：打开即查一次，「重新查询」再查；不在后台查，不存历史。
+const clockIp = document.getElementById('clock-ip');
+const clockIpOverlay = document.getElementById('clock-ip-overlay');
+const clockIpResult = document.getElementById('clock-ip-result');
+const clockIpRefresh = document.getElementById('clock-ip-refresh');
+const clockIpCopyIp = document.getElementById('clock-ip-copy-ip');
+const clockIpNote = document.getElementById('clock-ip-note');
+const clockIpMeta = document.getElementById('clock-ip-meta');
+let clockIpValue = '';
+let clockIpSeq = 0;
+
+function renderClockIp(r) {
+  clockIpResult.classList.toggle('clock-ip-fail', !(r && r.ok));
+  if (!r || !r.ok) {
+    clockIpValue = '';
+    setClockResultText(clockIpResult, (r && r.text) || '查询失败，请检查网络');
+    clockIpNote.hidden = true;
+    clockIpMeta.textContent = '';
+    clockIpCopyIp.disabled = true;
+    return;
+  }
+  clockIpValue = r.ip;
+  const lines = [`IP：${r.ip}`];
+  (r.places || []).forEach((p, i) => lines.push(`${i === 0 ? '地址：' : '\u3000\u3000\u3000'}${p}`));
+  if (r.isp) lines.push(`运营商：${r.isp}`);
+  setClockResultText(clockIpResult, lines.join('\n'));
+  clockIpNote.hidden = !r.ipOnly;
+  clockIpMeta.textContent = `来源：${r.source}\u3000查询时间：${r.time}`;
+  clockIpCopyIp.disabled = false;
+}
+
+function queryClockIp() {
+  const seq = ++clockIpSeq;
+  clockIpValue = '';
+  clockIpRefresh.disabled = true;
+  clockIpRefresh.textContent = '查询中…';
+  clockIpCopyIp.disabled = true;
+  clockIpResult.classList.remove('clock-ip-fail');
+  setClockResultText(clockIpResult, '查询中…');
+  clockIpNote.hidden = true;
+  clockIpMeta.textContent = '';
+  api.publicIp().catch(() => null).then((r) => {
+    if (seq !== clockIpSeq) return;
+    renderClockIp(r);
+    clockIpRefresh.disabled = false;
+    clockIpRefresh.textContent = '重新查询';
+  });
+}
+
+function closeClockIp() {
+  clockIpSeq += 1;
+  clockIpOverlay.hidden = true;
+  clockIpRefresh.disabled = false;
+  clockIpRefresh.textContent = '重新查询';
+}
+
+clockIp.addEventListener('click', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  hideIconTooltip();
+  clockIpOverlay.hidden = false;
+  queryClockIp();
+});
+document.getElementById('clock-ip-close').addEventListener('click', closeClockIp);
+clockIpRefresh.addEventListener('click', () => { if (!clockIpRefresh.disabled) queryClockIp(); });
+clockIpCopyIp.addEventListener('click', () => {
+  if (!clockIpValue) return;
+  api.writeClipboardText(clockIpValue).then(() => {
+    showToast({ type: 'success', title: '已复制' });
+  }).catch(() => {});
+});
+document.getElementById('clock-ip-copy').addEventListener('click', () => copyClockResult(clockIpResult));
+clockIpOverlay.addEventListener('click', (event) => {
+  if (event.target === clockIpOverlay) closeClockIp();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !clockIpOverlay.hidden) {
+    event.preventDefault();
+    closeClockIp();
+  }
+});
+
 clockPickerClose.addEventListener('click', () => {
   closeClockEditor();
 });

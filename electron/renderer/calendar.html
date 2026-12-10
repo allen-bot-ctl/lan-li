@@ -246,6 +246,22 @@
       </div>
     </div>
 
+    <div class="quit-overlay" id="clock-ip-overlay" hidden>
+      <div class="quit-card clock-convert-card clock-stamp-card" role="dialog" aria-modal="true" aria-labelledby="clock-ip-title">
+        <div class="inbox-ai-head">
+          <div class="quit-title" id="clock-ip-title">公网 IP</div>
+          <button type="button" class="inbox-ai-x" id="clock-ip-close" aria-label="取消">×</button>
+        </div>
+        <div class="clock-stamp-actions clock-ip-actions">
+          <button type="button" class="nav-pill clock-ip-btn clock-stamp-blue" id="clock-ip-refresh">重新查询</button>
+          <button type="button" class="nav-pill clock-ip-btn" id="clock-ip-copy-ip">复制 IP</button>
+        </div>
+        <div class="clock-convert-result clock-result-box clock-ip-result" id="clock-ip-result"><span class="clock-result-text" id="clock-ip-result-text" tabindex="0"></span><button type="button" class="clock-result-copy" id="clock-ip-copy">复制</button></div>
+        <div class="clock-ip-note" id="clock-ip-note" hidden>仅获取到 IP</div>
+        <div class="clock-convert-label clock-ip-meta" id="clock-ip-meta"></div>
+      </div>
+    </div>
+
     <div class="icon-tooltip" id="icon-tooltip" role="tooltip" hidden>钉住窗口，移开鼠标也不隐藏</div>
 
     <div class="app-body">
@@ -320,6 +336,12 @@
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
               <rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/>
               <path d="M5 6.4 H6.2 V9.8 M5 9.8 H7.3 M9 6.6 C9.4 6.1 10.9 6 11 7 C11.1 7.9 9 8.6 9 9.8 H11.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="clock-tool" id="clock-ip" type="button" data-tooltip="公网 IP" data-tooltip-place="left" aria-label="公网 IP">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+              <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M2.6 8 H13.4 M8 2.4 C5.9 4.6 5.9 11.4 8 13.6 M8 2.4 C10.1 4.6 10.1 11.4 8 13.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
             </svg>
           </button>
         </div>
