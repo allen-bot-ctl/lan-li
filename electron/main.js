@@ -68,6 +68,8 @@ const {
   searchCatalog,
   formatClockInputNow,
   convertWallTime,
+  wallToTimestamp,
+  timestampToWall,
   buildConvertZoneOptions,
   defaultConvertTarget,
   labelForTimeZone,
@@ -1101,6 +1103,32 @@ function registerIpc() {
       ? payload.targetLabel
       : '';
     return convertWallTime(input, sourceId, targetId, targetLabel);
+  });
+
+  // 0.1.104 时间戳转换：按卡片当前时区换算。
+  function stampZone() {
+    const snapshot = currentClockSnapshot(currentNow());
+    const local = (snapshot.items || []).find((item) => item.isLocal);
+    const id = local && local.id ? local.id : defaultLocalTimeZone();
+    return { id, label: labelForTimeZone(id, snapshot.items) };
+  }
+
+  ipcMain.handle('clocks:stampContext', () => {
+    const zone = stampZone();
+    return {
+      zoneId: zone.id,
+      zoneLabel: zone.label,
+      now: String(Math.floor(currentNow().getTime() / 1000))
+    };
+  });
+
+  ipcMain.handle('clocks:stamp', (_event, payload) => {
+    const zone = stampZone();
+    const input = payload && typeof payload.input === 'string' ? payload.input : '';
+    const mode = payload && payload.mode === 'toWall' ? 'toWall' : 'toStamp';
+    return mode === 'toWall'
+      ? timestampToWall(input, zone.id)
+      : wallToTimestamp(input, zone.id);
   });
 
   ipcMain.on('pointer:enter', () => {

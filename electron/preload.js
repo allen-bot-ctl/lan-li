@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('lanli', {
   searchClocks: (payload) => ipcRenderer.invoke('clocks:search', payload),
   convertClockContext: () => ipcRenderer.invoke('clocks:convertContext'),
   convertClock: (payload) => ipcRenderer.invoke('clocks:convert', payload),
+  stampClockContext: () => ipcRenderer.invoke('clocks:stampContext'),
+  stampClock: (payload) => ipcRenderer.invoke('clocks:stamp', payload),
   getWeather: () => ipcRenderer.invoke('weather:get'),
   refreshWeather: () => ipcRenderer.invoke('weather:refresh'),
   searchCity: (query) => ipcRenderer.invoke('weather:searchCity', query),

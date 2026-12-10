@@ -738,6 +738,47 @@ function convertWallTime(input, sourceTimeZone, targetTimeZone, targetLabel) {
   };
 }
 
+// 0.1.104 时间戳转换：按卡片当前时区换算，戳值为 10 位秒或 13 位毫秒。
+function wallToTimestamp(input, timeZone) {
+  if (!isValidTimeZone(timeZone)) return { ok: false, error: 'zone' };
+  // 截图里的「2026-12-9 21:56:8」这类不补零写法，先把时分秒补成两位。
+  const raw = (typeof input === 'string' ? input.trim() : '').replace(
+    /(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?!\d)/,
+    (_m, h, mi, se) => `${h}:${mi.padStart(2, '0')}${se == null ? '' : `:${se.padStart(2, '0')}`}`
+  );
+  if (!raw) return { ok: false, error: 'invalid' };
+  const iso = raw.match(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i
+  );
+  if (iso) {
+    const ms = new Date(raw).getTime();
+    if (!Number.isNaN(ms)) return { ok: true, text: String(Math.floor(ms / 1000)) };
+  }
+  const wall = parseWallInput(raw, timeZone);
+  if (!wall) return { ok: false, error: 'invalid' };
+  const sec = raw.match(/\d{1,2}[:点时]\d{2}(?:分)?[:：]?(\d{2})/);
+  const seconds = sec ? Number(sec[1]) : 0;
+  if (seconds > 59) return { ok: false, error: 'invalid' };
+  const instant = wallToInstant(timeZone, wall).getTime() + seconds * 1000;
+  return { ok: true, text: String(Math.floor(instant / 1000)) };
+}
+
+function timestampToWall(input, timeZone) {
+  if (!isValidTimeZone(timeZone)) return { ok: false, error: 'zone' };
+  const raw = typeof input === 'string' ? input.trim() : '';
+  let ms;
+  if (/^-?\d{10}$/.test(raw)) ms = Number(raw) * 1000;
+  else if (/^-?\d{13}$/.test(raw)) ms = Number(raw);
+  else return { ok: false, error: 'invalid' };
+  const at = new Date(ms);
+  if (Number.isNaN(at.getTime())) return { ok: false, error: 'invalid' };
+  const parts = zonedParts(at, timeZone);
+  return {
+    ok: true,
+    text: `${formatWallStamp(parts)}:${pad2(parts.second)}`
+  };
+}
+
 function buildConvertZoneOptions(addedItems, catalog) {
   const list = Array.isArray(catalog) ? catalog : CITY_CATALOG;
   const options = [];
@@ -811,6 +852,8 @@ module.exports = {
   normalizeWallInput,
   formatClockInputNow,
   convertWallTime,
+  wallToTimestamp,
+  timestampToWall,
   buildConvertZoneOptions,
   defaultConvertTarget,
   labelForTimeZone

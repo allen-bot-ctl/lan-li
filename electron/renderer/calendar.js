@@ -38,6 +38,11 @@ const clockConvertTarget = document.getElementById('clock-convert-target');
 const clockConvertResult = document.getElementById('clock-convert-result');
 const clockConvertClose = document.getElementById('clock-convert-close');
 const clockConvertSubmit = document.getElementById('clock-convert-submit');
+const clockStamp = document.getElementById('clock-stamp');
+const clockStampOverlay = document.getElementById('clock-stamp-overlay');
+const clockStampZone = document.getElementById('clock-stamp-zone');
+const clockStampInput = document.getElementById('clock-stamp-input');
+const clockStampResult = document.getElementById('clock-stamp-result');
 const clockPicker = document.getElementById('clock-picker');
 const clockSearch = document.getElementById('clock-search');
 const clockSearchResults = document.getElementById('clock-search-results');
@@ -1217,6 +1222,71 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !clockConvertOverlay.hidden) {
     event.preventDefault();
     closeClockConvert();
+  }
+});
+
+// 0.1.104 时间戳转换
+function clearClockStampResult() {
+  clockStampResult.hidden = true;
+  clockStampResult.textContent = '';
+}
+
+function closeClockStamp() {
+  clockStampOverlay.hidden = true;
+  clearClockStampResult();
+}
+
+function openClockStamp() {
+  hideIconTooltip();
+  clearClockStampResult();
+  api.stampClockContext().then((ctx) => {
+    const label = ctx && ctx.zoneLabel ? ctx.zoneLabel : '';
+    clockStampZone.textContent = `按当前时区（${label}）换算`;
+    clockStampInput.value = '';
+    clockStampOverlay.hidden = false;
+    clockStampInput.focus();
+  }).catch(() => {});
+}
+
+function submitClockStamp(mode) {
+  api.stampClock({ input: clockStampInput.value, mode }).then((result) => {
+    if (!result || !result.ok) {
+      clearClockStampResult();
+      showToast({ type: 'warning', title: mode === 'toWall' ? '请输入 10 位或 13 位时间戳' : '请输入日期时间' });
+      return;
+    }
+    clockStampResult.textContent = result.text;
+    clockStampResult.hidden = false;
+  }).catch(() => clearClockStampResult());
+}
+
+clockStamp.addEventListener('click', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  openClockStamp();
+});
+document.getElementById('clock-stamp-close').addEventListener('click', closeClockStamp);
+document.getElementById('clock-stamp-to-stamp').addEventListener('click', () => submitClockStamp('toStamp'));
+document.getElementById('clock-stamp-to-wall').addEventListener('click', () => submitClockStamp('toWall'));
+document.getElementById('clock-stamp-now').addEventListener('click', () => {
+  api.stampClockContext().then((ctx) => {
+    clockStampInput.value = ctx && ctx.now ? ctx.now : '';
+    clockStampInput.focus();
+  }).catch(() => {});
+});
+document.getElementById('clock-stamp-clear').addEventListener('click', clearClockStampResult);
+clockStampInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  submitClockStamp(/^\s*-?\d{10}(\d{3})?\s*$/.test(clockStampInput.value) ? 'toWall' : 'toStamp');
+});
+clockStampOverlay.addEventListener('click', (event) => {
+  if (event.target === clockStampOverlay) closeClockStamp();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !clockStampOverlay.hidden) {
+    event.preventDefault();
+    closeClockStamp();
   }
 });
 

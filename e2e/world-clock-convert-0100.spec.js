@@ -130,13 +130,13 @@ test('C1 未悬停且未聚焦时不显示底栏，也不显示「编辑 ›」'
   expect(info.toolbar).toBeCloseTo(0, 1);
 });
 
-test('C2 悬停卡片时「编辑 ›」与 24px 工具栏同时出现，且只有转换一个图标', async () => {
+test('C2 悬停卡片时「编辑 ›」与 24px 工具栏同时出现，转换在前、时间戳转换在右（0.1.104）', async () => {
   await showUnpinned();
   await page.locator('.world-clock-card').hover();
   await expect.poll(async () => cardOpacity()).toEqual({
     edit: 1,
     toolbar: 1,
-    tools: ['clock-convert']
+    tools: ['clock-convert', 'clock-stamp']
   });
   await expect(page.locator('#clock-edit')).toHaveText('编辑 ›');
   const bar = await page.locator('#clock-toolbar').evaluate((el) => {
@@ -144,7 +144,7 @@ test('C2 悬停卡片时「编辑 ›」与 24px 工具栏同时出现，且只�
     return { height: r.height, count: el.querySelectorAll('.clock-tool').length };
   });
   expect(bar.height).toBeCloseTo(24, 0);
-  expect(bar.count).toBe(1);
+  expect(bar.count).toBe(2);
   await page.screenshot({ path: path.join(SHOTS, '100-toolbar-hover.png') });
 });
 
@@ -385,6 +385,35 @@ test('C13 带 Z 的 ISO 不论源时区，都按绝对时刻转换', async () =>
   await expect(page.locator('#clock-convert-result')).toHaveText('东京  2026-11-22 03:24');
   await page.locator('#clock-convert-close').click();
   await expect(page.locator('#clock-convert-overlay')).toBeHidden();
+});
+
+test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，13 位结果相同', async () => {
+  await showUnpinned();
+  await revealToolbar();
+  await page.locator('#clock-stamp').click();
+  await expect(page.locator('#clock-stamp-overlay')).toBeVisible();
+  await expect(page.locator('#clock-stamp-zone')).toHaveText('按当前时区（纽约）换算');
+  for (const id of ['#clock-stamp-to-stamp', '#clock-stamp-to-wall', '#clock-stamp-now', '#clock-stamp-clear']) {
+    await expect(page.locator(id)).toBeVisible();
+  }
+  const input = page.locator('#clock-stamp-input');
+  const result = page.locator('#clock-stamp-result');
+  await input.fill('1796871368');
+  await page.locator('#clock-stamp-to-wall').click();
+  await expect(result).toHaveText('2026-12-09 21:56:08');
+  await input.fill('1796871368000');
+  await page.locator('#clock-stamp-to-wall').click();
+  await expect(result).toHaveText('2026-12-09 21:56:08');
+  await input.fill('2026-12-09 21:56:08');
+  await page.locator('#clock-stamp-to-stamp').click();
+  await expect(result).toHaveText('1796871368');
+  await page.screenshot({ path: path.join(SHOTS, '104-stamp.png') });
+  await page.locator('#clock-stamp-clear').click();
+  await expect(result).toBeHidden();
+  await page.locator('#clock-stamp-now').click();
+  await expect(input).toHaveValue(/^\d{10}$/);
+  await page.locator('#clock-stamp-close').click();
+  await expect(page.locator('#clock-stamp-overlay')).toBeHidden();
 });
 
 test('C9 窗口仍为 580×432', async () => {
