@@ -620,8 +620,6 @@ select {
 .almanac-card:focus-within #almanac-customize,
 .world-clock-card:hover #clock-edit,
 .world-clock-card:focus-within #clock-edit,
-.world-clock-card:hover .clock-toolbar,
-.world-clock-card:focus-within .clock-toolbar,
 .weather-card:hover .weather-change,
 .weather-card:focus-visible .weather-change {
   opacity: 1;
@@ -801,6 +799,7 @@ select {
 }
 
 .clock-list {
+  flex: 1 1 auto;
   min-height: 0;
   max-height: 124px;
   margin: 0 -2px;
@@ -1989,7 +1988,8 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .inbox-ai-tag-chip input{margin:0;}
 .inbox-ai-tag-banner[hidden]{display:none !important;}
 
-/* 0.1.100：世界时钟底部 24px 工具栏，始终占位，仅悬停/聚焦时显示。 */
+/* 0.1.109：世界时钟底部 24px 工具栏常驻显示，是卡片的普通 flex 底栏，不覆盖城市列表；
+   列表滚动区（含滚动条）止于工具栏顶边。 */
 .clock-toolbar {
   flex: 0 0 24px;
   display: flex;
@@ -2000,9 +2000,6 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
   border-top: 1px solid var(--pane-line);
   border-radius: 0 0 15px 15px;
   background: rgba(0, 0, 0, 0.045);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease;
 }
 
 @media (prefers-color-scheme: dark) {

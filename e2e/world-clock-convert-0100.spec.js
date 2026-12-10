@@ -1,6 +1,6 @@
 'use strict';
 
-// 0.1.100 C1–C9：世界时钟卡片悬停底栏与转换弹框。
+// 0.1.100 C1–C9：世界时钟卡片底栏与转换弹框；0.1.109 起底栏常驻显示（W1）。
 const { test, expect, _electron: electron } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -121,13 +121,22 @@ test.afterAll(async () => {
   await app.close();
 });
 
-test('C1 未悬停且未聚焦时不显示底栏，也不显示「编辑 ›」', async () => {
+test('C1 0.1.109 未悬停且未聚焦时底栏常驻显示、可点击，「编辑 ›」仍隐藏', async () => {
   await showUnpinned();
   await leaveCard();
   await page.locator('.world-clock-card').blur().catch(() => {});
   const info = await cardOpacity();
   expect(info.edit).toBeCloseTo(0, 1);
-  expect(info.toolbar).toBeCloseTo(0, 1);
+  expect(info.toolbar).toBe(1);
+  expect(info.tools).toEqual(['clock-convert', 'clock-stamp', 'clock-ip']);
+  const bar = await page.locator('#clock-toolbar').evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { pointer: s.pointerEvents, position: s.position, visibility: s.visibility };
+  });
+  expect(bar.pointer).not.toBe('none');
+  expect(bar.position).not.toBe('absolute');
+  expect(bar.visibility).toBe('visible');
+  await expect(page.locator('#clock-convert')).toBeVisible();
 });
 
 test('C2 悬停卡片时「编辑 ›」与 24px 工具栏同时出现，转换、时间戳转换、公网 IP 依次排列（0.1.106）', async () => {
@@ -769,4 +778,121 @@ test('C9 窗口仍为 580×432', async () => {
     height: window.innerHeight
   }));
   expect(viewport).toEqual({ width: 580, height: 432 });
+});
+
+// 0.1.109 W1：底栏常驻；城市 2 个 / 8 个两种情况，列表滚动区止于底栏顶边，滚到底最后一行完整可见。
+const SHOTS_0109 = process.env.LANLI_SHOTS_0109 || '/workspace/ll-clockbar/shots-0109';
+const EXTRA_ZONES = [
+  ['Europe/London', '伦敦'],
+  ['Europe/Paris', '巴黎'],
+  ['Asia/Shanghai', '上海'],
+  ['Australia/Sydney', '悉尼'],
+  ['Asia/Dubai', '迪拜'],
+  ['America/Los_Angeles', '洛杉矶'],
+  ['Asia/Singapore', '新加坡'],
+  ['Europe/Berlin', '柏林']
+];
+
+async function clockLayout() {
+  return page.evaluate(() => {
+    const card = document.querySelector('.world-clock-card').getBoundingClientRect();
+    const listEl = document.getElementById('clock-list');
+    const list = listEl.getBoundingClientRect();
+    const bar = document.getElementById('clock-toolbar').getBoundingClientRect();
+    const entries = [...listEl.querySelectorAll('.clock-entry')];
+    const last = entries.at(-1).getBoundingClientRect();
+    // 列表可视底边（扣掉下边框，滚动条也在这一区域内）
+    const visibleBottom = list.top + listEl.clientTop + listEl.clientHeight;
+    const hit = document.elementFromPoint(last.left + last.width / 2, last.bottom - 2);
+    return {
+      count: entries.length,
+      cardTop: card.top,
+      cardBottom: card.bottom,
+      cardHeight: card.height,
+      listBottom: list.bottom,
+      visibleBottom,
+      scrollable: listEl.scrollHeight > listEl.clientHeight + 1,
+      atEnd: Math.abs(listEl.scrollTop + listEl.clientHeight - listEl.scrollHeight) <= 1,
+      barTop: bar.top,
+      barBottom: bar.bottom,
+      barHeight: bar.height,
+      lastBottom: last.bottom,
+      lastHitInList: !!(hit && listEl.contains(hit))
+    };
+  });
+}
+
+async function shootCard(name) {
+  fs.mkdirSync(SHOTS_0109, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS_0109, name) });
+}
+
+test('W1 0.1.109 城市 2 个 / 8 个：底栏常驻且不遮挡列表，8 个滚到底最后一行完整可见（深浅色）', async () => {
+  test.setTimeout(60000);
+  await showUnpinned();
+  await hook('setNow', '2026-11-21T13:24:00');
+  const keep = ['America/New_York', 'Asia/Tokyo'];
+  const before = (await page.evaluate(() => window.lanli.getState())).clocks.items;
+  const removed = before.filter((c) => !keep.includes(c.id));
+  const temp = [];
+  try {
+    for (const c of removed) await page.evaluate((id) => window.lanli.removeClock({ id }), c.id);
+    await page.evaluate(() => refreshState());
+    await leaveCard();
+
+    // 2 个城市：无滚动条，底栏贴卡片底部
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      const two = await clockLayout();
+      expect(two.count).toBe(2);
+      expect(two.scrollable).toBe(false);
+      expect(two.barHeight).toBeCloseTo(24, 0);
+      expect(two.listBottom).toBeLessThanOrEqual(two.barTop + 0.5);
+      expect(two.lastBottom).toBeLessThanOrEqual(two.barTop + 0.5);
+      expect(two.cardBottom - two.barBottom).toBeLessThanOrEqual(2);
+      expect((await cardOpacity()).toolbar).toBe(1);
+      await shootCard(`0109-cities2-${scheme}.png`);
+    }
+
+    // 8 个城市：列表内部滚动，滚到底最后一行底边 ≤ 列表可视底边 ≤ 工具条顶边
+    const now = (await page.evaluate(() => window.lanli.getState())).clocks.items.map((c) => c.id);
+    for (const [id, label] of EXTRA_ZONES) {
+      if (now.length + temp.length >= 8) break;
+      if (now.includes(id)) continue;
+      await page.evaluate((payload) => window.lanli.addClock(payload), { id, label });
+      temp.push(id);
+    }
+    await page.evaluate(() => refreshState());
+    await page.emulateMedia({ colorScheme: 'light' });
+    await leaveCard();
+    const top8 = await clockLayout();
+    expect(top8.count).toBe(8);
+    expect(top8.scrollable).toBe(true);
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(() => {
+        const el = document.getElementById('clock-list');
+        el.scrollTop = el.scrollHeight;
+      });
+      await page.waitForTimeout(150);
+      const eight = await clockLayout();
+      expect(eight.atEnd).toBe(true);
+      expect(eight.barHeight).toBeCloseTo(24, 0);
+      expect(eight.lastBottom).toBeLessThanOrEqual(eight.visibleBottom + 0.5);
+      expect(eight.visibleBottom).toBeLessThanOrEqual(eight.barTop + 0.5);
+      expect(eight.listBottom).toBeLessThanOrEqual(eight.barTop + 0.5);
+      expect(eight.lastHitInList).toBe(true);
+      expect(eight.cardBottom - eight.barBottom).toBeLessThanOrEqual(2);
+      expect((await cardOpacity()).toolbar).toBe(1);
+      await shootCard(`0109-cities8-scrolled-${scheme}.png`);
+    }
+  } finally {
+    await page.emulateMedia({ colorScheme: null }).catch(() => {});
+    for (const id of temp) await page.evaluate((x) => window.lanli.removeClock({ id: x }), id).catch(() => {});
+    for (const c of removed) {
+      await page.evaluate((payload) => window.lanli.addClock(payload), { id: c.id, label: c.label }).catch(() => {});
+    }
+    await page.evaluate(() => refreshState()).catch(() => {});
+  }
 });

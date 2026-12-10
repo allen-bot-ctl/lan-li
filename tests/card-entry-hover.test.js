@@ -16,8 +16,6 @@ const SHOWN = [
   '.almanac-card:focus-within #almanac-customize',
   '.world-clock-card:hover #clock-edit',
   '.world-clock-card:focus-within #clock-edit',
-  '.world-clock-card:hover .clock-toolbar',
-  '.world-clock-card:focus-within .clock-toolbar',
   '.weather-card:hover .weather-change',
   '.weather-card:focus-visible .weather-change'
 ];
@@ -53,14 +51,22 @@ test('card entries are hidden by default without changing layout', () => {
   assert.equal(/display:\s*none/.test(hidden.body), false);
   assert.equal(/visibility:\s*hidden/.test(hidden.body), false);
 
-  const toolbar = findRule(
-    (rule) =>
-      rule.selectors.includes('.clock-toolbar') &&
-      /(?:^|;)\s*opacity:\s*0(?:;|$)/.test(rule.body) &&
-      /(?:^|;)\s*pointer-events:\s*none(?:;|$)/.test(rule.body)
+});
+
+test('0.1.109 世界时钟底部工具栏常驻显示：没有把它隐藏的规则，也不绝对定位', () => {
+  const toolbarRules = allRules.filter((rule) => rule.selectors.includes('.clock-toolbar'));
+  assert.ok(toolbarRules.length >= 1);
+  for (const rule of toolbarRules) {
+    assert.equal(/opacity:\s*0(?:[;\s]|$)/.test(rule.body), false);
+    assert.equal(/pointer-events:\s*none/.test(rule.body), false);
+    assert.equal(/position:\s*absolute/.test(rule.body), false);
+  }
+  const base = toolbarRules.find((rule) => /height:\s*24px/.test(rule.body));
+  assert.ok(base, 'toolbar keeps its 24px height');
+  assert.equal(
+    allRules.some((rule) => rule.selectors.some((sel) => /:(hover|focus-within)\s.*\.clock-toolbar/.test(sel))),
+    false
   );
-  assert.deepEqual(toolbar.selectors, ['.clock-toolbar']);
-  assert.match(toolbar.body, /height:\s*24px/);
 });
 
 test('each card reveals only its own entry on hover or focus', () => {
