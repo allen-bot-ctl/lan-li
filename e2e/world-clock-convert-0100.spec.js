@@ -427,7 +427,7 @@ test('S1 0.1.104 时间戳转换：纽约 1796871368 ↔ 2026-12-09 21:56:08，1
   await expect(page.locator('#clock-stamp-overlay')).toBeHidden();
 });
 
-test('S2 0.1.105 结果区「复制」按钮把整段结果写进剪贴板，四个按钮右缘与输入框对齐', async () => {
+test('S2 0.1.105 结果区「复制」按钮把整段结果写进剪贴板，四个按钮从左紧挨着排，间距 6px', async () => {
   await showUnpinned();
   await revealToolbar();
   await page.locator('#clock-stamp').click();
@@ -440,12 +440,11 @@ test('S2 0.1.105 结果区「复制」按钮把整段结果写进剪贴板，四
   await page.locator('#clock-stamp-copy').click();
   await expect.poll(() => hook('readClipboardText')).toBe('2026-12-09 21:56:08');
   await expect(page.locator('#toast')).toContainText('已复制');
-  const edges = await page.evaluate(() => {
-    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return Math.round(b.right); };
-    return { input: r('#clock-stamp-input'), red: r('#clock-stamp-clear'), result: r('#clock-stamp-result') };
+  const gaps = await page.evaluate(() => {
+    const bs = [...document.querySelectorAll('.clock-stamp-btn')].map((b) => b.getBoundingClientRect());
+    return bs.slice(1).map((b, i) => Math.round(b.left - bs[i].right));
   });
-  expect(Math.abs(edges.red - edges.input)).toBeLessThanOrEqual(1);
-  expect(Math.abs(edges.result - edges.input)).toBeLessThanOrEqual(1);
+  expect(gaps).toEqual([6, 6, 6]);
   await page.screenshot({ path: path.join(SHOTS, '105-stamp-copy.png') });
   await page.locator('#clock-stamp-close').click();
 });

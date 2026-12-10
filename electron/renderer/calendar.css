@@ -2106,11 +2106,10 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 }
 
 /* 0.1.104 时间戳转换：四个按钮按截图，蓝/白/红。 */
-.clock-stamp-card { width: 356px; }
+.clock-stamp-card { width: 340px; }
 .clock-stamp-zone { margin-top: 10px; }
 .clock-stamp-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .clock-stamp-actions .clock-stamp-btn { height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
-.clock-stamp-actions .clock-stamp-red { margin-left: auto; }
 .clock-stamp-actions .clock-stamp-blue { background: #5bc0de; border-color: #46b8da; color: #fff; }
 .clock-stamp-actions .clock-stamp-red { background: #d9534f; border-color: #d43f3a; color: #fff; }
 
