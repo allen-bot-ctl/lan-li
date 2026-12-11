@@ -366,12 +366,15 @@ function fitEmbeddedClockResults() {
   const row = first.getBoundingClientRect().height;
   const cs = getComputedStyle(el);
   const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  // 0.1.107 下面还有「公网 IP 探测源」卡片（滚动后可见），所以按设置页卡片可见高度算，不按被挤压后的自身高度算。
+  // 按设置页卡片可见高度算，不按被挤压后的自身高度算。
   const sheet = el.closest('.picker-sheet');
   const sr = sheet.getBoundingClientRect();
   const top = el.getBoundingClientRect().top - sr.top - sheet.clientTop + sheet.scrollTop;
   const borders = el.offsetHeight - el.clientHeight;
-  const avail = sheet.clientHeight - parseFloat(getComputedStyle(sheet).paddingBottom) - top - borders - pad;
+  // 0.1.110 底部只剩一行「公网 IP 探测源 ›」入口，给它留出位置。
+  const entry = document.getElementById('clock-ip-src-open');
+  const entryH = entry && entry.offsetParent && getComputedStyle(entry).position !== 'absolute' ? entry.offsetHeight + parseFloat(getComputedStyle(entry).marginTop) : 0;
+  const avail = sheet.clientHeight - parseFloat(getComputedStyle(sheet).paddingBottom) - top - borders - pad - entryH;
   if (!(row > 0) || !(avail > row)) return;
   el.style.flex = '0 0 auto';
   el.style.height = `${Math.floor(avail / row) * row + pad}px`;
@@ -409,6 +412,7 @@ function openClockEditor() {
 }
 
 function closeClockEditor() {
+  closeClockIpPicker();
   clockPicker.hidden = true;
   clearSearchTimer();
   searchToken += 1;
@@ -1541,16 +1545,31 @@ function loadClockIpSettings() {
   api.publicIpConfig().then((cfg) => { clockIpCfg = cfg; renderClockIpSettings(); }).catch(() => {});
 }
 
-document.getElementById('clock-ip-add-open').addEventListener('click', () => {
+// 0.1.110：默认只显示「+ 添加探测源」，点开才出现名称/地址输入框和「添加」「取消」。
+const clockIpAddOpen = document.getElementById('clock-ip-add-open');
+const clockIpAddForm = document.getElementById('clock-ip-add');
+
+function setClockIpAddOpen(open) {
+  clockIpAddForm.hidden = !open;
+  clockIpAddOpen.hidden = open;
+  if (!open) {
+    document.getElementById('clock-ip-add-name').value = '';
+    document.getElementById('clock-ip-add-url').value = '';
+    setClockIpErr('');
+  }
+}
+
+clockIpAddOpen.addEventListener('click', () => {
+  setClockIpAddOpen(true);
   document.getElementById('clock-ip-add-name').focus();
 });
+document.getElementById('clock-ip-add-cancel').addEventListener('click', () => setClockIpAddOpen(false));
 document.getElementById('clock-ip-add-ok').addEventListener('click', () => {
   const nameEl = document.getElementById('clock-ip-add-name');
   const urlEl = document.getElementById('clock-ip-add-url');
   saveClockIpCfg(clockIpPayload((c) => { c.sources.push({ name: nameEl.value, url: urlEl.value, enabled: true }); })).then((ok) => {
     if (!ok) return;
-    nameEl.value = '';
-    urlEl.value = '';
+    setClockIpAddOpen(false);
   });
 });
 document.getElementById('clock-ip-reset').addEventListener('click', () => {
@@ -1562,6 +1581,51 @@ document.getElementById('clock-ip-reset').addEventListener('click', () => {
   }).catch(() => {});
 });
 
+
+// 0.1.110：「编辑世界时钟」底部一行入口打开独立的探测源面板；返回回到编辑世界时钟，完成全部关闭。
+const clockIpPicker = document.getElementById('clock-ip-picker');
+
+function openClockIpPicker() {
+  clockIpPicker.classList.toggle('is-embedded', clockPicker.classList.contains('is-embedded'));
+  clockIpPicker.hidden = false;
+  clockPicker.classList.add('is-covered');
+  clockIpPicker.querySelector('.picker-sheet').scrollTop = 0;
+  setClockIpAddOpen(false);
+  loadClockIpSettings();
+}
+
+function closeClockIpPicker() {
+  clockIpPicker.hidden = true;
+  clockPicker.classList.remove('is-covered');
+}
+
+document.getElementById('clock-ip-src-open').addEventListener('click', openClockIpPicker);
+document.getElementById('clock-ip-picker-back').addEventListener('click', () => {
+  closeClockIpPicker();
+  clockSearch.focus();
+});
+document.getElementById('clock-ip-picker-close').addEventListener('click', () => {
+  closeClockIpPicker();
+  if (!clockPicker.classList.contains('is-embedded')) closeClockEditor();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !clockIpPicker.hidden) {
+    event.preventDefault();
+    closeClockIpPicker();
+  }
+});
+
+// 0.1.110 全局：任何区域滚动时加 .is-scrolling 显示细滚动条，停止 1 秒后去掉（样式见 calendar.css）。
+{
+  const scrollTimers = new WeakMap();
+  document.addEventListener('scroll', (event) => {
+    const el = event.target === document ? document.scrollingElement : event.target;
+    if (!el || !el.classList) return;
+    el.classList.add('is-scrolling');
+    clearTimeout(scrollTimers.get(el));
+    scrollTimers.set(el, setTimeout(() => el.classList.remove('is-scrolling'), 1000));
+  }, { capture: true, passive: true });
+}
 
 clockPickerClose.addEventListener('click', () => {
   closeClockEditor();
@@ -1646,7 +1710,6 @@ function selectSettingsTab(tab) {
   if (tab === 'reader' && typeof renderReaderSettings === 'function') renderReaderSettings();
   document.getElementById('settings-page-llm').hidden = tab !== 'llm';
   if (tab === 'llm' && typeof renderModelSettings === 'function') renderModelSettings();
-  if (tab === 'clocks') loadClockIpSettings();
   const embedded = EMBEDDED[tab];
   if (embedded) {
     embedded[0].classList.add('is-embedded');

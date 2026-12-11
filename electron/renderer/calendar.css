@@ -1261,13 +1261,20 @@ select {
   cursor: default;
 }
 
+/* 0.1.110 全局：滚动条平时隐藏，鼠标在滚动区上或正在滚动（.is-scrolling，停 1 秒后去掉）时才画出 4px 半透明圆角细条。
+   轨道宽度一直占位，只改滑块颜色，显隐时内容不跳。 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  border-radius: 3px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+*:hover::-webkit-scrollbar-thumb,
+.is-scrolling::-webkit-scrollbar-thumb {
   background: var(--scroll);
 }
 
@@ -2237,8 +2244,22 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .clock-ip-fail { margin-top: 8px; font-size: 13px; color: #d9534f; }
 
 /* 0.1.107 设置 → 世界时钟 → 公网 IP 探测源 */
-.clock-ip-settings { order: 5; flex: 0 0 auto; margin-top: 14px; padding: 12px; border: 1px solid var(--sheet-border); border-radius: 10px; }
-.clock-ip-settings-title { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+/* 0.1.110：探测源移到独立面板 #clock-ip-picker；编辑世界时钟底部只留一行入口。 */
+.clock-ip-entry { order: 5; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; margin-top: 8px; padding: 0 2px; border: 0; border-top: 1px solid var(--pane-line); background: none; color: var(--text); font-size: 12px; cursor: pointer; }
+.clock-ip-entry:hover { color: var(--accent); }
+.clock-ip-entry-arrow { color: var(--muted); font-size: 15px; }
+/* 设置 › 世界时钟（内嵌）里入口放在标题行右侧，不占城市区的高度。 */
+.picker-overlay.is-embedded#clock-picker .picker-sheet { position: relative; }
+.picker-overlay.is-embedded#clock-picker .clock-ip-entry { position: absolute; top: 12px; right: 12px; width: auto; height: 25px; margin: 0; gap: 4px; border-top: 0; color: var(--muted-strong); }
+.picker-overlay.is-covered { visibility: hidden; }
+.clock-ip-picker .picker-sheet { overflow-y: auto; }
+.picker-overlay.is-embedded.clock-ip-picker .picker-sheet { height: 100%; }
+.clock-ip-picker-head { position: relative; }
+.clock-ip-picker-head .picker-title { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.clock-ip-picker-back { flex: 0 0 auto; height: 25px; padding: 0 4px; border: 0; background: none; color: var(--muted-strong); font-size: 13px; cursor: pointer; }
+.clock-ip-picker-back:hover { color: var(--text); }
+.clock-ip-settings { flex: 0 0 auto; }
+.clock-ip-add[hidden], .clock-ip-add-link[hidden] { display: none; }
 .clock-ip-src { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 13px; }
 .clock-ip-src + .clock-ip-src { border-top: 1px solid var(--sheet-border); }
 .clock-ip-src-on { appearance: none; -webkit-appearance: none; flex: 0 0 30px; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: rgba(128, 128, 128, 0.35); position: relative; cursor: pointer; }
@@ -2259,3 +2280,4 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .clock-ip-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sheet-border); }
 .clock-ip-foot-hint { font-size: 12px; color: var(--muted); }
 .clock-ip-foot .nav-pill { margin-left: auto; }
+

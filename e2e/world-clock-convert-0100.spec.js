@@ -522,6 +522,9 @@ async function closeIp() {
 
 async function openIpSettings() {
   await page.evaluate(() => openSettingsView('clocks'));
+  // 0.1.110：设置 › 世界时钟 里只有一行入口，点开才是探测源面板。
+  await expect(page.locator('#clock-ip-settings')).toBeHidden();
+  await page.locator('#clock-ip-src-open').click();
   await expect(page.locator('#clock-ip-settings')).toBeVisible();
   await expect(page.locator('#clock-ip-src-list .clock-ip-src').first()).toBeVisible();
 }
@@ -680,13 +683,16 @@ test('P6 0.1.107 设置：卡片「公网 IP 探测源」；关掉 cip.cc 后来
   await expect(page.locator('#clock-ip-settings .clock-ip-foot-hint')).toHaveText('每个源超时 5 秒');
   await expect(page.locator('#clock-ip-reset')).toHaveText('恢复默认');
   await expect(page.locator('#clock-ip-settings input[type="text"], #clock-ip-settings input[inputmode]')).toHaveCount(2);
+  await expect(page.locator('#clock-ip-add')).toBeHidden();
+  await expect(page.locator('#clock-ip-add-open')).toBeVisible();
   await expect(srcRow(0).getByLabel('上移')).toBeDisabled();
   await expect(srcRow(3).getByLabel('下移')).toBeDisabled();
   await expect(srcRow(1).getByLabel('上移')).toBeEnabled();
   await page.evaluate(() => { const sh = document.querySelector('#clock-ip-settings').closest('.picker-sheet'); sh.scrollTop = sh.scrollHeight; document.getElementById('clock-ip-reset').scrollIntoView({ block: 'end' }); });
   await page.waitForTimeout(100);
   await shotBoth('settings');
-  // 非法 URL 不保存并提示
+  // 非法 URL 不保存并提示（0.1.110：先点「+ 添加探测源」展开输入框）
+  await page.locator('#clock-ip-add-open').click();
   await page.locator('#clock-ip-add-name').fill('坏的');
   await page.locator('#clock-ip-add-url').fill('ftp://x.com');
   await page.locator('#clock-ip-add-ok').click();
@@ -894,5 +900,213 @@ test('W1 0.1.109 城市 2 个 / 8 个：底栏常驻且不遮挡列表，8 个�
       await page.evaluate((payload) => window.lanli.addClock(payload), { id: c.id, label: c.label }).catch(() => {});
     }
     await page.evaluate(() => refreshState()).catch(() => {});
+  }
+});
+
+// 0.1.110：探测源移到独立面板；编辑世界时钟只管城市；滚动条平时隐藏。
+const SHOTS_0110 = process.env.LANLI_SHOTS_0110 || '/workspace/ll-settings-0110/shots';
+
+async function box(selector) {
+  return page.locator(selector).boundingBox();
+}
+
+async function shoot0110(name) {
+  fs.mkdirSync(SHOTS_0110, { recursive: true });
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOTS_0110, `0110-${name}-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
+// 把城市调成正好 n 个（保留纽约、东京），返回恢复函数。
+async function useCities(n) {
+  const keep = ['America/New_York', 'Asia/Tokyo'];
+  const before = (await page.evaluate(() => window.lanli.getState())).clocks.items;
+  const removed = before.filter((c) => !keep.includes(c.id));
+  const temp = [];
+  for (const c of removed) await page.evaluate((id) => window.lanli.removeClock({ id }), c.id);
+  const now = (await page.evaluate(() => window.lanli.getState())).clocks.items.map((c) => c.id);
+  for (const [id, label] of EXTRA_ZONES) {
+    if (now.length + temp.length >= n) break;
+    if (now.includes(id)) continue;
+    await page.evaluate((payload) => window.lanli.addClock(payload), { id, label });
+    temp.push(id);
+  }
+  await page.evaluate(() => refreshState());
+  return async () => {
+    await page.emulateMedia({ colorScheme: null }).catch(() => {});
+    for (const id of temp) await page.evaluate((x) => window.lanli.removeClock({ id: x }), id).catch(() => {});
+    for (const c of removed) {
+      await page.evaluate((payload) => window.lanli.addClock(payload), { id: c.id, label: c.label }).catch(() => {});
+    }
+    await page.evaluate(() => refreshState()).catch(() => {});
+  };
+}
+
+function wholeRows(listSel, rowSel) {
+  return page.evaluate(({ listSel, rowSel }) => {
+    const el = document.querySelector(listSel);
+    const r = el.getBoundingClientRect();
+    const top = r.top + el.clientTop;
+    const bottom = top + el.clientHeight;
+    const rows = [...el.querySelectorAll(rowSel)].map((x) => x.getBoundingClientRect());
+    const whole = rows.filter((x) => x.top >= top - 0.5 && x.bottom <= bottom + 0.5).length;
+    return { whole, total: rows.length, height: el.clientHeight, sheetBottom: el.closest('.picker-sheet').getBoundingClientRect().bottom, bottom: r.bottom };
+  }, { listSel, rowSel });
+}
+
+test('E1 0.1.110 主窗口「编辑 ›」：6 个城市搜索时已添加城市至少 3 整行、可滚到最后一个；底部只有一行探测源入口', async () => {
+  test.setTimeout(60000);
+  await showUnpinned();
+  const restore = await useCities(6);
+  try {
+    await page.locator('.world-clock-card').hover();
+    await page.locator('#clock-edit').click();
+    await expect(page.locator('#clock-picker')).toBeVisible();
+    await expect(page.locator('#clock-picker #clock-ip-settings')).toHaveCount(0);
+    await expect(page.locator('#clock-ip-src-open')).toBeVisible();
+    await expect(page.locator('#clock-ip-src-open')).toContainText('公网 IP 探测源');
+    expect((await box('#clock-ip-src-open')).height).toBeLessThanOrEqual(36);
+    await page.fill('#clock-search', 'a');
+    await expect(page.locator('#clock-search-results .picker-item').first()).toBeVisible();
+    await page.mouse.move(4, 4);
+    await page.waitForTimeout(200);
+    const added = await wholeRows('#clock-added-list', '.clock-edit-row');
+    expect(added.total).toBe(6);
+    expect(added.whole).toBeGreaterThanOrEqual(3);
+    const results = await wholeRows('#clock-search-results', '.picker-item');
+    expect(results.whole).toBeGreaterThanOrEqual(3);
+    const entry = await box('#clock-ip-src-open');
+    expect(entry.y + entry.height).toBeLessThanOrEqual(added.sheetBottom + 0.5);
+    await shoot0110('edit-6cities-searching');
+    // 已添加城市滚到底：最后一个整行可见
+    await page.evaluate(() => { const el = document.getElementById('clock-added-list'); el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(100);
+    const end = await page.evaluate(() => {
+      const el = document.getElementById('clock-added-list');
+      const r = el.getBoundingClientRect();
+      const last = [...el.querySelectorAll('.clock-edit-row')].at(-1).getBoundingClientRect();
+      return { lastBottom: last.bottom, bottom: r.top + el.clientTop + el.clientHeight, lastTop: last.top, top: r.top };
+    });
+    expect(end.lastBottom).toBeLessThanOrEqual(end.bottom + 0.5);
+    expect(end.lastTop).toBeGreaterThanOrEqual(end.top - 0.5);
+  } finally {
+    await page.locator('#clock-picker-close').click().catch(() => {});
+    await restore();
+  }
+});
+
+test('E2 0.1.110 主窗口「编辑 ›」进入探测源面板：4 个默认源都有开关/↑↓×；「+ 添加探测源」默认收起，点开才有添加/取消；返回、完成', async () => {
+  test.setTimeout(60000);
+  await resetIpConfig();
+  await showUnpinned();
+  await page.locator('.world-clock-card').hover();
+  await page.locator('#clock-edit').click();
+  await expect(page.locator('#clock-picker')).toBeVisible();
+  await page.locator('#clock-ip-src-open').click();
+  await expect(page.locator('#clock-ip-picker')).toBeVisible();
+  await expect(page.locator('#clock-ip-settings-title')).toHaveText('公网 IP 探测源');
+  await expect(page.locator('#clock-ip-picker-back')).toBeVisible();
+  await expect(page.locator('#clock-ip-picker-close')).toBeVisible();
+  await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
+  for (let i = 0; i < 4; i += 1) {
+    await expect(srcRow(i).locator('.clock-ip-src-on')).toBeVisible();
+    await expect(srcRow(i).getByLabel('上移')).toHaveCount(1);
+    await expect(srcRow(i).getByLabel('下移')).toHaveCount(1);
+    await expect(srcRow(i).getByLabel('删除')).toHaveCount(1);
+  }
+  // 4 行都完整在面板可视区内
+  const inView = await page.evaluate(() => {
+    const sh = document.querySelector('#clock-ip-picker .picker-sheet').getBoundingClientRect();
+    return [...document.querySelectorAll('#clock-ip-src-list .clock-ip-src')].every((r) => {
+      const b = r.getBoundingClientRect();
+      return b.top >= sh.top - 0.5 && b.bottom <= sh.bottom + 0.5 && b.height >= 30;
+    });
+  });
+  expect(inView).toBe(true);
+  await expect(page.locator('#clock-ip-add')).toBeHidden();
+  await expect(page.locator('#clock-ip-add-open')).toBeVisible();
+  await page.mouse.move(4, 4);
+  await shoot0110('probe-panel');
+  await page.locator('#clock-ip-add-open').click();
+  await expect(page.locator('#clock-ip-add')).toBeVisible();
+  await expect(page.locator('#clock-ip-add-open')).toBeHidden();
+  await expect(page.locator('#clock-ip-add-ok')).toHaveText('添加');
+  await expect(page.locator('#clock-ip-add-cancel')).toHaveText('取消');
+  await page.locator('#clock-ip-add-name').fill('x');
+  await page.mouse.move(4, 4);
+  await shoot0110('probe-panel-adding');
+  await page.locator('#clock-ip-add-cancel').click();
+  await expect(page.locator('#clock-ip-add')).toBeHidden();
+  await expect(page.locator('#clock-ip-add-open')).toBeVisible();
+  expect((await ipConfig()).sources.length).toBe(4);
+  // 返回回到编辑世界时钟；完成全部关闭
+  await page.locator('#clock-ip-picker-back').click();
+  await expect(page.locator('#clock-ip-picker')).toBeHidden();
+  await expect(page.locator('#clock-search')).toBeVisible();
+  await page.locator('#clock-ip-src-open').click();
+  await page.locator('#clock-ip-picker-close').click();
+  await expect(page.locator('#clock-ip-picker')).toBeHidden();
+  await expect(page.locator('#clock-picker')).toBeHidden();
+});
+
+test('H1 0.1.110 世界时钟卡片 5 个城市：鼠标不在列表上看不到滚动条，悬停才出现，滚轮仍能滚到最后一个；工具条常驻', async () => {
+  test.setTimeout(60000);
+  await showUnpinned();
+  const restore = await useCities(5);
+  try {
+    await page.mouse.move(6, 220);
+    await page.waitForTimeout(800);
+    const lay = await clockLayout();
+    expect(lay.count).toBe(5);
+    expect(lay.scrollable).toBe(true);
+    expect((await cardOpacity()).toolbar).toBe(1);
+    // 滚动条那 4px：鼠标移开时与强制透明一样；悬停时不一样
+    const clip = await page.evaluate(() => {
+      const el = document.getElementById('clock-list');
+      const r = el.getBoundingClientRect();
+      return { x: Math.floor(r.left + el.clientLeft + el.clientWidth), y: Math.ceil(r.top) + 2, width: 4, height: Math.floor(el.clientHeight) - 4 };
+    });
+    const away = await page.screenshot({ clip });
+    // CSP 不许内联 <style>，用 CSSOM 临时插一条规则：强制滑块透明，作为「没有滚动条」的基准。
+    await page.evaluate(() => { const sh = [...document.styleSheets].find((x) => x.href && x.href.includes('calendar.css')); sh.insertRule('.clock-list::-webkit-scrollbar-thumb{background:transparent !important}', sh.cssRules.length); });
+    await page.waitForTimeout(100);
+    const blank = await page.screenshot({ clip });
+    await page.evaluate(() => { const sh = [...document.styleSheets].find((x) => x.href && x.href.includes('calendar.css')); sh.deleteRule(sh.cssRules.length - 1); });
+    expect(away.equals(blank)).toBe(true);
+    await shoot0110('card-5cities-pointer-away');
+    await page.locator('#clock-list').hover();
+    await page.waitForTimeout(200);
+    const hover = await page.screenshot({ clip });
+    expect(hover.equals(blank)).toBe(false);
+    // 滚轮滚到底，最后一行整行可见
+    await page.mouse.wheel(0, 600);
+    await expect.poll(async () => (await clockLayout()).atEnd).toBe(true);
+    expect(await page.evaluate(() => document.getElementById('clock-list').classList.contains('is-scrolling'))).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.getElementById('clock-list').classList.contains('is-scrolling')), { timeout: 2000 }).toBe(false);
+    const end = await clockLayout();
+    expect(end.lastBottom).toBeLessThanOrEqual(end.visibleBottom + 0.5);
+    expect(end.visibleBottom).toBeLessThanOrEqual(end.barTop + 0.5);
+    expect((await cardOpacity()).toolbar).toBe(1);
+    await shoot0110('card-5cities-hover');
+    // 全局规则：设置页、收纳页鼠标不在滚动区上也看不到滚动条（走查截图）
+    await page.evaluate(() => openSettingsView('llm'));
+    await page.waitForTimeout(200);
+    await page.mouse.move(6, 420);
+    await shoot0110('settings-llm-pointer-away');
+    await page.evaluate(() => { const el = document.querySelector('.settings-content'); el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(1300);
+    expect(await page.evaluate(() => document.querySelector('.settings-content').classList.contains('is-scrolling'))).toBe(false);
+    await page.evaluate(() => closeSettingsView());
+    await page.evaluate(() => openInboxView());
+    await page.waitForTimeout(300);
+    await page.mouse.move(6, 420);
+    await shoot0110('inbox-pointer-away');
+    await page.evaluate(() => closeInboxView());
+  } finally {
+    await page.evaluate(() => { document.getElementById('clock-list').scrollTop = 0; }).catch(() => {});
+    await restore();
   }
 });
