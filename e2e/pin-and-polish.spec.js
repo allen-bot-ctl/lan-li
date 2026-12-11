@@ -485,7 +485,28 @@ test('C7 月历格子、三张卡与版本行相对 0.1.24 整体下移 32px（0
   const ALMANAC_SHRINK = 18 - 29; // 0.1.29 黄历卡去掉干支冲煞行（-18）；0.1.33 签区加分割线、签语两行（+29）
   // 0.1.100：世界时钟卡去掉底 10px padding，改为常驻 24px 工具栏（净增高 14px）；天气卡随之下移。
   const CLOCK_TOOLBAR_GROW = 14;
+  // 0.1.109 起世界时钟卡片底栏常驻、卡片撑满黄历卡与天气卡之间的空间，天气卡和版本行贴到窗口底部；
+  // 这三块不再按 0.1.24 的绝对高度/位置比，改为比相对关系：卡片间距与 0.1.24 相同，版本行在天气卡下方且不出窗口。
+  const FILL = new Set(['worldClockCard', 'weatherCard', 'paneFooter']);
+  const B = BASELINE.elements;
+  const M = measured;
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  const bottom = (r) => r.y + r.height;
+  for (const name of FILL) {
+    expect({ name, x: near(M[name].x, B[name].x), width: near(M[name].width, B[name].width) }, name)
+      .toEqual({ name, x: true, width: true });
+  }
+  expect({
+    clockGap: near(M.worldClockCard.y - bottom(M.almanacCard), B.worldClockCard.y - bottom(B.almanacCard)),
+    weatherGap: near(M.weatherCard.y - bottom(M.worldClockCard), B.weatherCard.y - bottom(B.worldClockCard)),
+    weatherHeight: near(M.weatherCard.height, B.weatherCard.height),
+    footerBelow: M.paneFooter.y >= bottom(M.weatherCard) - 0.5,
+    footerHeight: near(M.paneFooter.height, B.paneFooter.height),
+    footerInWindow: bottom(M.paneFooter) <= measured.viewport.height,
+    clockTaller: M.worldClockCard.height >= B.worldClockCard.height + CLOCK_TOOLBAR_GROW - 1
+  }).toEqual({ clockGap: true, weatherGap: true, weatherHeight: true, footerBelow: true, footerHeight: true, footerInWindow: true, clockTaller: true });
   for (const [name, before] of Object.entries(BASELINE.elements)) {
+    if (FILL.has(name)) continue;
     const after = measured[name];
     const shrink = name === 'almanacCard' ? ALMANAC_SHRINK
       : (name === 'worldClockCard' ? -CLOCK_TOOLBAR_GROW : 0);
