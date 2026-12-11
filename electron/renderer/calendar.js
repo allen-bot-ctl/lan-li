@@ -355,29 +355,20 @@ function renderSearchResults(rows) {
   fitEmbeddedClockResults();
 }
 
-// N3：设置页里结果列表占满剩余高度，但高度取整到整行，最后一行不被切掉一半。
+// N3 / 0.1.111：设置页里结果列表高度取整到整行（最多 5 行、有 4 条以上时至少 4 行），最后一行不被切掉一半；更多的在列表内滚动。
 function fitEmbeddedClockResults() {
   const el = clockSearchResults;
   el.style.removeProperty('height');
   el.style.removeProperty('flex');
   if (!clockPicker.classList.contains('is-embedded') || clockPicker.hidden) return;
-  const first = el.querySelector('.picker-item');
-  if (!first) return;
-  const row = first.getBoundingClientRect().height;
+  const items = el.querySelectorAll('.picker-item');
+  if (!items.length) return;
+  const row = items[0].getBoundingClientRect().height;
+  if (!(row > 0)) return;
   const cs = getComputedStyle(el);
   const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  // 按设置页卡片可见高度算，不按被挤压后的自身高度算。
-  const sheet = el.closest('.picker-sheet');
-  const sr = sheet.getBoundingClientRect();
-  const top = el.getBoundingClientRect().top - sr.top - sheet.clientTop + sheet.scrollTop;
-  const borders = el.offsetHeight - el.clientHeight;
-  // 0.1.110 底部只剩一行「公网 IP 探测源 ›」入口，给它留出位置。
-  const entry = document.getElementById('clock-ip-src-open');
-  const entryH = entry && entry.offsetParent && getComputedStyle(entry).position !== 'absolute' ? entry.offsetHeight + parseFloat(getComputedStyle(entry).marginTop) : 0;
-  const avail = sheet.clientHeight - parseFloat(getComputedStyle(sheet).paddingBottom) - top - borders - pad - entryH;
-  if (!(row > 0) || !(avail > row)) return;
   el.style.flex = '0 0 auto';
-  el.style.height = `${Math.floor(avail / row) * row + pad}px`;
+  el.style.height = `${Math.min(items.length, 5) * row + pad}px`;
 }
 
 function runClockSearchNow() {
@@ -412,7 +403,6 @@ function openClockEditor() {
 }
 
 function closeClockEditor() {
-  closeClockIpPicker();
   clockPicker.hidden = true;
   clearSearchTimer();
   searchToken += 1;
@@ -1582,39 +1572,6 @@ document.getElementById('clock-ip-reset').addEventListener('click', () => {
 });
 
 
-// 0.1.110：「编辑世界时钟」底部一行入口打开独立的探测源面板；返回回到编辑世界时钟，完成全部关闭。
-const clockIpPicker = document.getElementById('clock-ip-picker');
-
-function openClockIpPicker() {
-  clockIpPicker.classList.toggle('is-embedded', clockPicker.classList.contains('is-embedded'));
-  clockIpPicker.hidden = false;
-  clockPicker.classList.add('is-covered');
-  clockIpPicker.querySelector('.picker-sheet').scrollTop = 0;
-  setClockIpAddOpen(false);
-  loadClockIpSettings();
-}
-
-function closeClockIpPicker() {
-  clockIpPicker.hidden = true;
-  clockPicker.classList.remove('is-covered');
-}
-
-document.getElementById('clock-ip-src-open').addEventListener('click', openClockIpPicker);
-document.getElementById('clock-ip-picker-back').addEventListener('click', () => {
-  closeClockIpPicker();
-  clockSearch.focus();
-});
-document.getElementById('clock-ip-picker-close').addEventListener('click', () => {
-  closeClockIpPicker();
-  if (!clockPicker.classList.contains('is-embedded')) closeClockEditor();
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !clockIpPicker.hidden) {
-    event.preventDefault();
-    closeClockIpPicker();
-  }
-});
-
 // 0.1.110 全局：任何区域滚动时加 .is-scrolling 显示细滚动条，停止 1 秒后去掉（样式见 calendar.css）。
 {
   const scrollTimers = new WeakMap();
@@ -1678,6 +1635,10 @@ almanacPickerClose.addEventListener('click', () => {
   closeAlmanacPicker();
 });
 
+const clockSettingsSlot = document.getElementById('clock-settings-slot');
+const clockPickerHome = clockPicker.parentNode;
+const clockPickerNext = clockPicker.nextSibling;
+
 const EMBEDDED = { almanac: [almanacPicker, openAlmanacPicker], weather: [weatherPicker, openWeatherPicker], clocks: [clockPicker, openClockEditor] };
 
 function closeAllPickers() {
@@ -1687,6 +1648,8 @@ function closeAllPickers() {
   almanacPicker.classList.remove('is-embedded');
   weatherPicker.classList.remove('is-embedded');
   clockPicker.classList.remove('is-embedded');
+  // 0.1.111：离开设置 › 世界时钟时把编辑器放回原位（主窗口「编辑 ›」弹框用）。
+  if (clockPicker.parentNode !== clockPickerHome) clockPickerHome.insertBefore(clockPicker, clockPickerNext);
 }
 
 function selectSettingsTab(tab) {
@@ -1710,6 +1673,12 @@ function selectSettingsTab(tab) {
   if (tab === 'reader' && typeof renderReaderSettings === 'function') renderReaderSettings();
   document.getElementById('settings-page-llm').hidden = tab !== 'llm';
   if (tab === 'llm' && typeof renderModelSettings === 'function') renderModelSettings();
+  document.getElementById('settings-page-clocks').hidden = tab !== 'clocks';
+  if (tab === 'clocks') {
+    clockSettingsSlot.appendChild(clockPicker);
+    setClockIpAddOpen(false);
+    loadClockIpSettings();
+  }
   const embedded = EMBEDDED[tab];
   if (embedded) {
     embedded[0].classList.add('is-embedded');

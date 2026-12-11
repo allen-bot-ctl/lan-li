@@ -522,9 +522,7 @@ async function closeIp() {
 
 async function openIpSettings() {
   await page.evaluate(() => openSettingsView('clocks'));
-  // 0.1.110：设置 › 世界时钟 里只有一行入口，点开才是探测源面板。
-  await expect(page.locator('#clock-ip-settings')).toBeHidden();
-  await page.locator('#clock-ip-src-open').click();
+  // 0.1.111：设置 › 世界时钟 页第二张卡片就是探测源，直接显示。
   await expect(page.locator('#clock-ip-settings')).toBeVisible();
   await expect(page.locator('#clock-ip-src-list .clock-ip-src').first()).toBeVisible();
 }
@@ -688,7 +686,7 @@ test('P6 0.1.107 设置：卡片「公网 IP 探测源」；关掉 cip.cc 后来
   await expect(srcRow(0).getByLabel('上移')).toBeDisabled();
   await expect(srcRow(3).getByLabel('下移')).toBeDisabled();
   await expect(srcRow(1).getByLabel('上移')).toBeEnabled();
-  await page.evaluate(() => { const sh = document.querySelector('#clock-ip-settings').closest('.picker-sheet'); sh.scrollTop = sh.scrollHeight; document.getElementById('clock-ip-reset').scrollIntoView({ block: 'end' }); });
+  await page.evaluate(() => { document.getElementById('clock-ip-reset').scrollIntoView({ block: 'end' }); });
   await page.waitForTimeout(100);
   await shotBoth('settings');
   // 非法 URL 不保存并提示（0.1.110：先点「+ 添加探测源」展开输入框）
@@ -787,7 +785,8 @@ test('C9 窗口仍为 580×432', async () => {
 });
 
 // 0.1.109 W1：底栏常驻；城市 2 个 / 8 个两种情况，列表滚动区止于底栏顶边，滚到底最后一行完整可见。
-const SHOTS_0109 = process.env.LANLI_SHOTS_0109 || '/workspace/ll-clockbar/shots-0109';
+// CI（GitHub macOS）上没有 /workspace，默认写到仓库里的 e2e/screenshots/ 子目录。
+const SHOTS_0109 = process.env.LANLI_SHOTS_0109 || path.join(SHOTS, '0109');
 const EXTRA_ZONES = [
   ['Europe/London', '伦敦'],
   ['Europe/Paris', '巴黎'],
@@ -904,7 +903,7 @@ test('W1 0.1.109 城市 2 个 / 8 个：底栏常驻且不遮挡列表，8 个�
 });
 
 // 0.1.110：探测源移到独立面板；编辑世界时钟只管城市；滚动条平时隐藏。
-const SHOTS_0110 = process.env.LANLI_SHOTS_0110 || '/workspace/ll-settings-0110/shots';
+const SHOTS_0110 = process.env.LANLI_SHOTS_0111 || process.env.LANLI_SHOTS_0110 || path.join(SHOTS, '0111');
 
 async function box(selector) {
   return page.locator(selector).boundingBox();
@@ -915,7 +914,7 @@ async function shoot0110(name) {
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(150);
-    await page.screenshot({ path: path.join(SHOTS_0110, `0110-${name}-${scheme}.png`) });
+    await page.screenshot({ path: path.join(SHOTS_0110, `0111-${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: null });
 }
@@ -957,7 +956,7 @@ function wholeRows(listSel, rowSel) {
   }, { listSel, rowSel });
 }
 
-test('E1 0.1.110 主窗口「编辑 ›」：6 个城市搜索时已添加城市至少 3 整行、可滚到最后一个；底部只有一行探测源入口', async () => {
+test('E1 0.1.111 主窗口「编辑 ›」：只管城市，没有探测源入口；6 个城市搜索时结果至少 4 整行、已添加城市至少 3 整行、可滚到最后一个', async () => {
   test.setTimeout(60000);
   await showUnpinned();
   const restore = await useCities(6);
@@ -966,9 +965,9 @@ test('E1 0.1.110 主窗口「编辑 ›」：6 个城市搜索时已添加城市
     await page.locator('#clock-edit').click();
     await expect(page.locator('#clock-picker')).toBeVisible();
     await expect(page.locator('#clock-picker #clock-ip-settings')).toHaveCount(0);
-    await expect(page.locator('#clock-ip-src-open')).toBeVisible();
-    await expect(page.locator('#clock-ip-src-open')).toContainText('公网 IP 探测源');
-    expect((await box('#clock-ip-src-open')).height).toBeLessThanOrEqual(36);
+    await expect(page.locator('#clock-ip-src-open')).toHaveCount(0);
+    await expect(page.locator('#clock-ip-picker')).toHaveCount(0);
+    await expect(page.locator('#clock-picker')).not.toContainText('探测源');
     await page.fill('#clock-search', 'a');
     await expect(page.locator('#clock-search-results .picker-item').first()).toBeVisible();
     await page.mouse.move(4, 4);
@@ -977,9 +976,8 @@ test('E1 0.1.110 主窗口「编辑 ›」：6 个城市搜索时已添加城市
     expect(added.total).toBe(6);
     expect(added.whole).toBeGreaterThanOrEqual(3);
     const results = await wholeRows('#clock-search-results', '.picker-item');
-    expect(results.whole).toBeGreaterThanOrEqual(3);
-    const entry = await box('#clock-ip-src-open');
-    expect(entry.y + entry.height).toBeLessThanOrEqual(added.sheetBottom + 0.5);
+    expect(results.whole).toBeGreaterThanOrEqual(4);
+    expect(added.bottom).toBeLessThanOrEqual(added.sheetBottom + 0.5);
     await shoot0110('edit-6cities-searching');
     // 已添加城市滚到底：最后一个整行可见
     await page.evaluate(() => { const el = document.getElementById('clock-added-list'); el.scrollTop = el.scrollHeight; });
@@ -998,58 +996,94 @@ test('E1 0.1.110 主窗口「编辑 ›」：6 个城市搜索时已添加城市
   }
 });
 
-test('E2 0.1.110 主窗口「编辑 ›」进入探测源面板：4 个默认源都有开关/↑↓×；「+ 添加探测源」默认收起，点开才有添加/取消；返回、完成', async () => {
+test('E2 0.1.111 设置 › 世界时钟：卡片 1「编辑世界时钟」无探测源入口、结果至少 4 整行；卡片 2「公网 IP 探测源」直接列出 4 个默认源，添加表单默认收起，恢复默认可见；整页滚动', async () => {
   test.setTimeout(60000);
   await resetIpConfig();
   await showUnpinned();
-  await page.locator('.world-clock-card').hover();
-  await page.locator('#clock-edit').click();
-  await expect(page.locator('#clock-picker')).toBeVisible();
-  await page.locator('#clock-ip-src-open').click();
-  await expect(page.locator('#clock-ip-picker')).toBeVisible();
-  await expect(page.locator('#clock-ip-settings-title')).toHaveText('公网 IP 探测源');
-  await expect(page.locator('#clock-ip-picker-back')).toBeVisible();
-  await expect(page.locator('#clock-ip-picker-close')).toBeVisible();
-  await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
-  for (let i = 0; i < 4; i += 1) {
-    await expect(srcRow(i).locator('.clock-ip-src-on')).toBeVisible();
-    await expect(srcRow(i).getByLabel('上移')).toHaveCount(1);
-    await expect(srcRow(i).getByLabel('下移')).toHaveCount(1);
-    await expect(srcRow(i).getByLabel('删除')).toHaveCount(1);
-  }
-  // 4 行都完整在面板可视区内
-  const inView = await page.evaluate(() => {
-    const sh = document.querySelector('#clock-ip-picker .picker-sheet').getBoundingClientRect();
-    return [...document.querySelectorAll('#clock-ip-src-list .clock-ip-src')].every((r) => {
-      const b = r.getBoundingClientRect();
-      return b.top >= sh.top - 0.5 && b.bottom <= sh.bottom + 0.5 && b.height >= 30;
+  const restore = await useCities(6);
+  try {
+    await page.evaluate(() => openSettingsView('clocks'));
+    const pageEl = page.locator('#settings-page-clocks');
+    await expect(pageEl).toBeVisible();
+    await expect(page.locator('.settings-scroll #settings-page-clocks')).toHaveCount(1);
+    await expect(page.locator('#settings-page-clocks #clock-picker .picker-title')).toHaveText('编辑世界时钟');
+    await expect(page.locator('#clock-picker')).not.toContainText('探测源');
+    await expect(page.locator('#clock-ip-settings.settings-card')).toBeVisible();
+    await expect(page.locator('#clock-ip-settings-title')).toHaveText('公网 IP 探测源');
+    await expect.poll(srcNames).toEqual(['cip.cc', 'ipify', 'ipinfo', 'IPIP']);
+    for (let i = 0; i < 4; i += 1) {
+      await expect(srcRow(i).locator('.clock-ip-src-on')).toBeVisible();
+      await expect(srcRow(i).getByLabel('上移')).toHaveCount(1);
+      await expect(srcRow(i).getByLabel('下移')).toHaveCount(1);
+      await expect(srcRow(i).getByLabel('删除')).toHaveCount(1);
+    }
+    // 卡片顺序：编辑世界时钟在上，探测源紧跟其下；二者同宽
+    const order = await page.evaluate(() => {
+      const a = document.querySelector('#settings-page-clocks #clock-picker .picker-sheet').getBoundingClientRect();
+      const b = document.getElementById('clock-ip-settings').getBoundingClientRect();
+      return { below: b.top >= a.bottom - 0.5 && b.top - a.bottom <= 20, sameWidth: Math.abs(a.width - b.width) <= 1 };
     });
-  });
-  expect(inView).toBe(true);
-  await expect(page.locator('#clock-ip-add')).toBeHidden();
-  await expect(page.locator('#clock-ip-add-open')).toBeVisible();
-  await page.mouse.move(4, 4);
-  await shoot0110('probe-panel');
-  await page.locator('#clock-ip-add-open').click();
-  await expect(page.locator('#clock-ip-add')).toBeVisible();
-  await expect(page.locator('#clock-ip-add-open')).toBeHidden();
-  await expect(page.locator('#clock-ip-add-ok')).toHaveText('添加');
-  await expect(page.locator('#clock-ip-add-cancel')).toHaveText('取消');
-  await page.locator('#clock-ip-add-name').fill('x');
-  await page.mouse.move(4, 4);
-  await shoot0110('probe-panel-adding');
-  await page.locator('#clock-ip-add-cancel').click();
-  await expect(page.locator('#clock-ip-add')).toBeHidden();
-  await expect(page.locator('#clock-ip-add-open')).toBeVisible();
-  expect((await ipConfig()).sources.length).toBe(4);
-  // 返回回到编辑世界时钟；完成全部关闭
-  await page.locator('#clock-ip-picker-back').click();
-  await expect(page.locator('#clock-ip-picker')).toBeHidden();
-  await expect(page.locator('#clock-search')).toBeVisible();
-  await page.locator('#clock-ip-src-open').click();
-  await page.locator('#clock-ip-picker-close').click();
-  await expect(page.locator('#clock-ip-picker')).toBeHidden();
-  await expect(page.locator('#clock-picker')).toBeHidden();
+    expect(order).toEqual({ below: true, sameWidth: true });
+    // 搜索：结果至少 4 整行，最后一行不被切
+    await page.fill('#clock-search', 'a');
+    await expect(page.locator('#clock-search-results .picker-item').first()).toBeVisible();
+    await page.waitForTimeout(150);
+    const results = await wholeRows('#clock-search-results', '.picker-item');
+    expect(results.whole).toBeGreaterThanOrEqual(4);
+    const clip = await page.evaluate(() => {
+      const el = document.getElementById('clock-search-results');
+      const r = el.getBoundingClientRect();
+      return [...el.querySelectorAll('.picker-item')].map((x) => x.getBoundingClientRect())
+        .filter((x) => x.top < r.bottom - 0.5 && x.bottom > r.top + 0.5).every((x) => x.bottom <= r.bottom + 0.5 && x.top >= r.top - 0.5);
+    });
+    expect(clip).toBe(true);
+    await page.evaluate(() => { document.querySelector('.settings-scroll').scrollTop = 0; });
+    await page.mouse.move(6, 420);
+    await page.waitForTimeout(1100);
+    await shoot0110('settings-clocks-top');
+    await page.evaluate(() => document.getElementById('clock-search-results').scrollIntoView({ block: 'end' }));
+    await page.waitForTimeout(1100);
+    await shoot0110('settings-clocks-searching');
+    // 向下滚动看到完整的探测源卡片
+    await page.evaluate(() => document.getElementById('clock-ip-settings').scrollIntoView({ block: 'end' }));
+    await page.waitForTimeout(100);
+    const full = await page.evaluate(() => {
+      const sc = document.querySelector('.settings-scroll').getBoundingClientRect();
+      const c = document.getElementById('clock-ip-settings').getBoundingClientRect();
+      const reset = document.getElementById('clock-ip-reset').getBoundingClientRect();
+      return { scrolled: document.querySelector('.settings-scroll').scrollTop > 0, inView: c.top >= sc.top - 0.5 && c.bottom <= sc.bottom + 0.5, reset: reset.bottom <= sc.bottom + 0.5 && reset.height > 0 };
+    });
+    expect(full).toEqual({ scrolled: true, inView: true, reset: true });
+    await expect(page.locator('#clock-ip-add')).toBeHidden();
+    await expect(page.locator('#clock-ip-add-open')).toBeVisible();
+    await page.waitForTimeout(1100);
+    await shoot0110('settings-clocks-probe-card');
+    await page.locator('#clock-ip-add-open').click();
+    await expect(page.locator('#clock-ip-add')).toBeVisible();
+    await expect(page.locator('#clock-ip-add-open')).toBeHidden();
+    await expect(page.locator('#clock-ip-add button')).toHaveText(['添加', '取消']);
+    await page.evaluate(() => document.getElementById('clock-ip-settings').scrollIntoView({ block: 'end' }));
+    await page.mouse.move(6, 420);
+    await page.waitForTimeout(1100);
+    await shoot0110('settings-clocks-probe-adding');
+    await page.locator('#clock-ip-add-cancel').click();
+    await expect(page.locator('#clock-ip-add')).toBeHidden();
+    await expect(page.locator('#clock-ip-add-open')).toBeVisible();
+    expect((await ipConfig()).sources.length).toBe(4);
+    await expect(page.locator('#clock-ip-reset')).toHaveText('恢复默认');
+    // 离开设置后主窗口「编辑 ›」弹框照常
+    await page.evaluate(() => closeSettingsView());
+    await page.locator('.world-clock-card').hover();
+    await page.locator('#clock-edit').click();
+    await expect(page.locator('#clock-picker')).toBeVisible();
+    await expect(page.locator('#clock-picker .picker-close')).toBeVisible();
+    await expect(page.locator('#clock-ip-settings')).toBeHidden();
+    await page.locator('#clock-picker-close').click();
+    await expect(page.locator('#clock-picker')).toBeHidden();
+  } finally {
+    await page.evaluate(() => { if (!document.getElementById('settings-view').hidden) closeSettingsView(); }).catch(() => {});
+    await restore();
+  }
 });
 
 test('H1 0.1.110 世界时钟卡片 5 个城市：鼠标不在列表上看不到滚动条，悬停才出现，滚轮仍能滚到最后一个；工具条常驻', async () => {

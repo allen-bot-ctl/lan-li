@@ -18,8 +18,11 @@ test.beforeAll(async () => {
   app = await electron.launch({ args, env: { ...process.env, LANLI_E2E: '1', LANLI_INBOX_DIR: path.join(work, 'inbox') } });
   page = await app.firstWindow();
   await page.waitForSelector('#grid');
-  await hook('openInboxPanel');
-  await page.waitForSelector('#inbox-view:not([hidden])');
+  // 冷启动时渲染层可能还没挂好监听，openInboxPanel 的消息会丢（偶发）：没打开就重发，直到收纳页出现。
+  await expect(async () => {
+    if (await page.locator('#inbox-view').isHidden()) await hook('openInboxPanel');
+    await expect(page.locator('#inbox-view')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
 });
 test.afterAll(async () => { if (app) await app.close(); });
 

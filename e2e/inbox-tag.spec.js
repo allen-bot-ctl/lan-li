@@ -286,7 +286,7 @@ test('0.1.98 自动打标签：入口、本地预览、空库与未配置', asyn
 });
 
 test('已保存 Key 时，升级重启后不打开设置也能自动打标签', async () => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lanli-tag-persist-e2e-'));
   const root = path.join(work, 'inbox');
   const user = path.join(work, 'user');
@@ -325,16 +325,24 @@ test('已保存 Key 时，升级重启后不打开设置也能自动打标签', 
     await hook('showWindow');
     await hook('readerSetFakeLlm', { raw: '1 工作' });
 
-    await hook('openInboxPanel');
-    await expect(page.locator('#inbox-view')).toBeVisible();
+    // CI 的 macOS 机器慢：冷启动后收纳列表、整理模式和菜单都可能晚于默认 5 秒出现，统一放宽并先等行渲染出来。
+    const SLOW = { timeout: 20000 };
+    // 冷启动时渲染层可能还没挂好监听，openInboxPanel 的消息会丢：没打开就重发，直到收纳页出现。
+    await expect(async () => {
+      if (await page.locator('#inbox-view').isHidden()) await hook('openInboxPanel');
+      await expect(page.locator('#inbox-view')).toBeVisible({ timeout: 2000 });
+    }).toPass(SLOW);
+    const row = page.locator(`.inbox-row[data-id="${id}"]`);
+    await expect(row).toBeVisible(SLOW);
     await page.locator('#inbox-organize-btn').click();
-    await expect(page.locator('#inbox-title')).toHaveText('整理');
-    await page.locator(`.inbox-row[data-id="${id}"] .inbox-row-check`).check();
+    await expect(page.locator('#inbox-title')).toHaveText('整理', SLOW);
+    await expect(row.locator('.inbox-row-check')).toBeVisible(SLOW);
+    await row.locator('.inbox-row-check').check();
     await page.getByRole('button', { name: 'AI 整理', exact: true }).click();
-    await expect(page.locator('#inbox-ai-menu')).toBeVisible();
+    await expect(page.locator('#inbox-ai-menu')).toBeVisible(SLOW);
     await page.locator('#inbox-ai-tags').click();
     await expect(page.locator('#inbox-ai-nollm')).toBeHidden();
-    await expect(page.locator('#inbox-ai-tag-preview')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#inbox-ai-tag-preview')).toBeVisible(SLOW);
   } finally {
     if (app) await app.close();
     fs.rmSync(work, { recursive: true, force: true });

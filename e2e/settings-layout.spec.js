@@ -55,7 +55,7 @@ test('八类设置保留相同入口，标题层级清楚，内嵌选择器与�
     ['ui', '界面设置', ['启动与显示', '快捷键']],
     ['almanac', '黄历', ['黄历风格']],
     ['weather', '天气', ['天气城市']],
-    ['clocks', '世界时钟', ['编辑世界时钟']],
+    ['clocks', '世界时钟', ['编辑世界时钟', '公网 IP 探测源']],
     ['tags', '收纳', ['日历联动', '标签', '整理标题']],
     ['llm', '大模型', ['大模型']],
     ['reader', '帮阅', ['提示词']],
@@ -67,7 +67,8 @@ test('八类设置保留相同入口，标题层级清楚，内嵌选择器与�
       await select(key);
       await expect(tab(key)).toHaveAttribute('aria-selected', 'true');
       await expect(pageHeading()).toHaveText(title);
-      const pane = page.locator('.settings-page:not([hidden]), .picker-overlay.is-embedded:not([hidden])');
+      // 0.1.111：世界时钟页是普通设置页，编辑器（.picker-overlay）挂在页内第一张卡片里，不单独算一块。
+      const pane = page.locator('.settings-page:not([hidden]), .picker-overlay.is-embedded:not([hidden]):not(#clock-settings-slot > *)');
       await expect(pane).toHaveCount(1);
       const panels = pane.locator('.settings-card-title:visible, .picker-title:visible');
       await expect(panels).toHaveText(headings);

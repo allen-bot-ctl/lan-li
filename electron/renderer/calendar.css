@@ -2244,21 +2244,10 @@ html[data-calendar-inbox-unlinked] .app:has(.app-body:not([hidden])) #inbox-butt
 .clock-ip-fail { margin-top: 8px; font-size: 13px; color: #d9534f; }
 
 /* 0.1.107 设置 → 世界时钟 → 公网 IP 探测源 */
-/* 0.1.110：探测源移到独立面板 #clock-ip-picker；编辑世界时钟底部只留一行入口。 */
-.clock-ip-entry { order: 5; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; margin-top: 8px; padding: 0 2px; border: 0; border-top: 1px solid var(--pane-line); background: none; color: var(--text); font-size: 12px; cursor: pointer; }
-.clock-ip-entry:hover { color: var(--accent); }
-.clock-ip-entry-arrow { color: var(--muted); font-size: 15px; }
-/* 设置 › 世界时钟（内嵌）里入口放在标题行右侧，不占城市区的高度。 */
-.picker-overlay.is-embedded#clock-picker .picker-sheet { position: relative; }
-.picker-overlay.is-embedded#clock-picker .clock-ip-entry { position: absolute; top: 12px; right: 12px; width: auto; height: 25px; margin: 0; gap: 4px; border-top: 0; color: var(--muted-strong); }
-.picker-overlay.is-covered { visibility: hidden; }
-.clock-ip-picker .picker-sheet { overflow-y: auto; }
-.picker-overlay.is-embedded.clock-ip-picker .picker-sheet { height: 100%; }
-.clock-ip-picker-head { position: relative; }
-.clock-ip-picker-head .picker-title { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
-.clock-ip-picker-back { flex: 0 0 auto; height: 25px; padding: 0 4px; border: 0; background: none; color: var(--muted-strong); font-size: 13px; cursor: pointer; }
-.clock-ip-picker-back:hover { color: var(--text); }
-.clock-ip-settings { flex: 0 0 auto; }
+/* 0.1.111：设置 › 世界时钟 是普通设置页：#clock-picker 挂进 #clock-settings-slot 成为第一张卡片，探测源是第二张卡片，整页滚动。 */
+#clock-settings-slot > #clock-picker.is-embedded { position: static; inset: auto; display: block; padding: 0; background: none; backdrop-filter: none; }
+#clock-settings-slot > #clock-picker.is-embedded .picker-sheet { height: auto; max-height: none; overflow: visible; }
+#clock-settings-slot > #clock-picker.is-embedded .picker-head { margin-bottom: 8px; }
 .clock-ip-add[hidden], .clock-ip-add-link[hidden] { display: none; }
 .clock-ip-src { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 13px; }
 .clock-ip-src + .clock-ip-src { border-top: 1px solid var(--sheet-border); }

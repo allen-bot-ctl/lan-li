@@ -312,8 +312,11 @@ test('已保存 Key 时，升级重启后不打开设置也能寻找重复收纳
     await hook('showWindow');
     await hook('readerSetFakeLlm', { raw: '1 是' });
 
-    await hook('openInboxPanel');
-    await expect(page.locator('#inbox-view')).toBeVisible();
+    // 冷启动时渲染层可能还没挂好监听，openInboxPanel 的消息会丢（CI 慢机器上偶发）：没打开就重发，直到收纳页出现。
+    await expect(async () => {
+      if (await page.locator('#inbox-view').isHidden()) await hook('openInboxPanel');
+      await expect(page.locator('#inbox-view')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await page.locator('#inbox-organize-btn').click();
     await expect(page.locator('#inbox-title')).toHaveText('整理');
     await page.locator(`.inbox-row[data-id="${idA}"] .inbox-row-check`).check();

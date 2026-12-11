@@ -465,24 +465,9 @@ test('C13 走查补充 N1–N6', async () => {
   expect(clocks.lastBottom).toBeLessThanOrEqual(clocks.listBottom + 0.5);
   expect(clocks.lastTop).toBeGreaterThanOrEqual(clocks.listTop - 0.5);
   expect(clocks.fillGap).toBeLessThan(clocks.rowH + 20);
-  // 0.1.110：探测源不再内嵌，只有标题行右侧一个入口
-  await expect(page.locator('#clock-ip-settings')).toBeHidden();
-  const entry = await page.evaluate(() => {
-    const e = document.getElementById('clock-ip-src-open').getBoundingClientRect();
-    const t = document.querySelector('#clock-picker .picker-title').getBoundingClientRect();
-    const label = document.querySelector('#clock-picker .picker-section-label').getBoundingClientRect();
-    return { visible: e.height > 0, sameRow: e.top < t.bottom && e.bottom > t.top && e.bottom <= label.top + 0.5 };
-  });
-  await page.mouse.move(5, 300);
-  if (process.env.LANLI_SHOTS_0110) {
-    for (const scheme of ['light', 'dark']) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: require('node:path').join(process.env.LANLI_SHOTS_0110, `0110-settings-clocks-searching-${scheme}.png`) });
-    }
-    await page.emulateMedia({ colorScheme: null });
-  }
-  expect(entry).toEqual({ visible: true, sameRow: true });
+  // 0.1.111：编辑世界时钟卡片里没有探测源入口；探测源是下面的独立卡片
+  await expect(page.locator('#clock-ip-src-open')).toHaveCount(0);
+  await expect(page.locator('#clock-ip-settings')).toBeVisible();
 
   // N6：黄历页选中行底色与其他行不同，带 ✓，行距 6px
   await page.click('.settings-tab[data-tab="almanac"]');
