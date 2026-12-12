@@ -2077,14 +2077,29 @@ function buildInboxRow(m) {
   const title = document.createElement('span');
   title.className = 'inbox-row-title';
   appendHighlighted(title, m.displayTitle || m.title || '（无标题）', q);
+  // 0.1.112：副标题文字和 #标签 分成两段：文字过长只截文字，标签始终留在行内可见。
   const sub = document.createElement('span');
   sub.className = 'inbox-row-sub';
-  appendHighlighted(sub, inboxSubtitle(m), q);
+  const subtitle = inboxSubtitle(m);
+  if (subtitle) {
+    const subText = document.createElement('span');
+    subText.className = 'inbox-row-sub-text';
+    appendHighlighted(subText, subtitle, q);
+    sub.appendChild(subText);
+  }
   if (m.type === 'file' && m.sourcePath) sub.title = m.sourcePath;
   if ((m.tags || []).length) {
+    // 最多直接显示前 2 个标签，其余折成 +N；悬停 title 看全部。
     const tags = document.createElement('span');
     tags.className = 'inbox-row-tags';
-    appendHighlighted(tags, m.tags.map((t) => '#' + t).join(' '), q);
+    appendHighlighted(tags, m.tags.slice(0, 2).map((t) => '#' + t).join(' '), q);
+    if (m.tags.length > 2) {
+      const more = document.createElement('span');
+      more.className = 'inbox-row-tags-more';
+      more.textContent = ' +' + (m.tags.length - 2);
+      tags.appendChild(more);
+    }
+    tags.title = m.tags.map((t) => '#' + t).join(' ');
     sub.appendChild(tags);
   }
   body.append(title, sub);

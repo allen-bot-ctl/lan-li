@@ -1404,6 +1404,10 @@ label.settings-row{position:relative;cursor:pointer;}
 .inbox-row.is-missing{opacity:1;}
 .inbox-row.is-missing .inbox-row-icon,.inbox-row.is-missing .inbox-row-body{opacity:.5;}
 .inbox-row-tags{margin-left:6px;color:var(--accent);}
+/* 0.1.112：副标题一行两段，文字先被截断，标签不被挤出；标签最多显示 2 个 + +N，自身最多占 55% 宽。 */
+.inbox-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;}
+.inbox-row-sub-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.inbox-row-tags{flex:0 0 auto;margin-left:0;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 mark.inbox-hit{background:rgba(255,200,0,.45);color:inherit;border-radius:2px;}
 .inbox-noresult{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted, #8e8e93);}
 .inbox-clear{height:24px;padding:0 12px;border-radius:12px;border:0;background:var(--chip);color:var(--accent);font-size:12px;cursor:pointer;}

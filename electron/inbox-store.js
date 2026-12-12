@@ -16,7 +16,7 @@ const DOCUMENT_FILE = 'document.json';
 const Document = () => require('./inbox-document');
 const { createTagLibrary, TAGS_FILE } = require('./tag-library');
 
-const SCHEMA = 1;
+const SCHEMA = 2;   // 0.1.112：索引里的 assets/thumb/rich 按正文实际引用的图片校正，升级后自动重建
 const MAX_ITEMS = 50;
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp', 'tiff', 'tif'];
@@ -348,6 +348,65 @@ function createInboxStore(opts) {
       typeof file === 'string' && /^assets\/img-[1-9]\d*\.(?:png|jpg|jpeg|gif|webp|heic|bmp|tiff|tif)$/i.test(file));
   }
 
+  // 0.1.112：正文（规范化后的 Tiptap 文档）实际引用的图片附件，按出现顺序去重。
+  const ASSET_REF = /^assets\/img-[1-9]\d*\.(?:png|jpg|jpeg|gif|webp|heic|bmp|tiff|tif)$/i;
+  function usedDocumentAssets(doc) {
+    const out = [];
+    let count = 0;
+    (function visit(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 80 || ++count > 25000) return;
+      if (node.type === 'image') {
+        const attrs = node.attrs || {};
+        const ref = [attrs.src, attrs.attachmentId].find((v) => typeof v === 'string' && ASSET_REF.test(v));
+        if (ref && !out.includes(ref)) out.push(ref);
+      }
+      if (Array.isArray(node.content)) for (const child of node.content) visit(child, depth + 1);
+    })(doc, 0);
+    return out;
+  }
+
+  // 让 meta 的 assets / thumb / rich 跟正文实际引用一致；返回 { next, changed, regenThumb }。
+  function reconcileAssets(dir, meta, used) {
+    const next = { ...meta };
+    const prevAssets = documentAssets(meta);
+    const sameAssets = prevAssets.length === used.length && prevAssets.every((a, i) => a === used[i]);
+    let regenThumb = false;
+    // 只有原来带过图（assets 或缩略图）的条目，图全删掉后才改成 rich=false；本来就没图的格式化文字保持原样。
+    const hadImages = prevAssets.length > 0 || meta.thumb !== undefined;
+    next.assets = used;
+    if (!used.length) {
+      delete next.thumb;
+      if (hadImages) next.rich = false;
+    } else {
+      next.rich = true;
+      const thumbMissing = !meta.thumb || !fs.existsSync(path.join(dir, 'thumb.jpg'));
+      if ((prevAssets[0] !== used[0] || thumbMissing) && makeThumb) {
+        regenThumb = true;
+      }
+    }
+    const changed = !sameAssets || regenThumb || (!used.length && hadImages) || (used.length > 0 && meta.rich !== true);
+    return { next, changed, regenThumb, orphans: prevAssets.filter((a) => !used.includes(a)) };
+  }
+
+  // 由 used[0] 重新生成 thumb.jpg；成功才写 next.thumb。先写到临时文件，成功再替换。
+  function regenerateThumb(dir, next, used) {
+    const tmp = path.join(dir, 'thumb.jpg.tmp');
+    try {
+      fs.rmSync(tmp, { force: true });
+      makeThumb(path.join(dir, used[0]), tmp);
+      if (fs.existsSync(tmp)) { fs.renameSync(tmp, path.join(dir, 'thumb.jpg')); next.thumb = 'thumb.jpg'; return true; }
+    } catch { /* 没缩略图也能用 */ }
+    try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+    if (!fs.existsSync(path.join(dir, 'thumb.jpg'))) delete next.thumb;
+    return false;
+  }
+
+  // 新 meta 已落盘后再删孤儿文件：不再引用的图片附件，以及没有图片时的 thumb.jpg。
+  function cleanOrphans(dir, next, orphans) {
+    for (const ref of orphans) { if (ASSET_REF.test(ref)) { try { fs.rmSync(path.join(dir, ref), { force: true }); } catch { /* ignore */ } } }
+    if (!next.assets.length) { try { fs.rmSync(path.join(dir, 'thumb.jpg'), { force: true }); } catch { /* ignore */ } }
+  }
+
   function documentRecord(dir, meta) {
     const raw = fs.readFileSync(path.join(dir, DOCUMENT_FILE), 'utf8');
     const codec = Document();
@@ -367,8 +426,25 @@ function createInboxStore(opts) {
         if (meta.type === 'text') {
           try {
             if (meta.documentFormat === DOC_FORMAT) {
-              const current = documentRecord(path.join(root, id), meta);
+              const dir = path.join(root, id);
+              const current = documentRecord(dir, meta);
               meta.body = Document().plainText(current.document).slice(0, 5000);
+              // 0.1.112：老数据自愈——正文里删掉的图片仍挂在 assets/thumb/rich 上时，按正文校正并写回 meta.json。
+              try {
+                const used = usedDocumentAssets(current.document);
+                const fix = reconcileAssets(dir, meta, used);
+                if (fix.changed) {
+                  if (fix.regenThumb) regenerateThumb(dir, fix.next, used);
+                  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+                  const healed = { ...onDisk, assets: fix.next.assets, rich: fix.next.rich };
+                  if (fix.next.thumb) healed.thumb = fix.next.thumb; else delete healed.thumb;
+                  writeMetaAtomic(dir, healed);
+                  cleanOrphans(dir, fix.next, fix.orphans);
+                  meta.assets = healed.assets;
+                  meta.rich = healed.rich;
+                  if (healed.thumb) meta.thumb = healed.thumb; else delete meta.thumb;
+                }
+              } catch { /* 校正失败不影响列表 */ }
             } else {
               const html = meta.edit?.html ?? fs.readFileSync(path.join(root, id, 'content.html'), 'utf8');
               meta.body = (meta.edit?.text ?? htmlToPlain(stripInline(html))).slice(0, 5000);
@@ -403,7 +479,7 @@ function createInboxStore(opts) {
     if (cache || stale) { stale = false; return rebuildIndex(); }
     try {
       const j = JSON.parse(fs.readFileSync(path.join(root, INDEX), 'utf8'));
-      if (j && Array.isArray(j.entries) && idsOf(j.entries) === ids) { cache = j.entries; return cache; }
+      if (j && j.schema === SCHEMA && Array.isArray(j.entries) && idsOf(j.entries) === ids) { cache = j.entries; return cache; }
     } catch { /* 丢了或坏了就重建 */ }
     return rebuildIndex();
   }
@@ -577,11 +653,16 @@ function createInboxStore(opts) {
     if (bodyChanged) {
       requireNonemptyDocument(document, codec);
       next.documentEdit = document;
+      // 0.1.112：按最新正文刷新 preview / rest（不动 displayTitle）。
+      const lines = codec.plainText(document).split('\n').map((l) => l.trim()).filter(Boolean);
+      next.preview = lines.join(' ').replace(/\s+/g, ' ').slice(0, 120);
+      next.rest = lines.slice(1).join(' ').replace(/\s+/g, ' ').slice(0, 60);
     }
     if (!bodyChanged && next.displayTitle === meta.displayTitle) return { changed: false, revision: previous.revision, title: meta.displayTitle || meta.title };
     fs.rmSync(path.join(root, INDEX), { force: true });
     const created = [];
     let createdDirectory = false;
+    let fix = null;
     const assetsDir = path.join(dir, 'assets');
     try {
       if (prepared.files.length) {
@@ -595,13 +676,21 @@ function createInboxStore(opts) {
         created.push(dest);
         try { fs.writeFileSync(fd, file.bytes); } finally { fs.closeSync(fd); }
       }
-      if (prepared.files.length) next.assets = assets;
+      // 0.1.112：assets / thumb / rich 按正文实际引用的图片校正；新 meta 落盘后再删孤儿图片和多余缩略图。
+      const used = usedDocumentAssets(document);
+      fix = reconcileAssets(dir, { ...next, assets }, used);
+      Object.assign(next, fix.next);
+      if (!used.length) delete next.thumb;
+      if (fix.next.rich === undefined) delete next.rich;
+      if (fix.regenThumb) regenerateThumb(dir, next, used);
       writeMetaAtomic(dir, next);
     } catch (error) {
       for (const file of created) { try { fs.rmSync(file, { force: true }); } catch { /* keep original error */ } }
       if (createdDirectory) { try { fs.rmdirSync(assetsDir); } catch { /* keep original error */ } }
       throw error;
     }
+    // 孤儿 = 改前 meta 里的附件 + 本次新落盘的附件中，正文不再引用的。
+    cleanOrphans(dir, next, [...new Set([...documentAssets(meta), ...prepared.files.map((f) => f.ref)])].filter((a) => !next.assets.includes(a)));
     stale = true;
     try { invalidate(); stale = false; } catch { cache = null; }
     return { changed: true, revision: Edit.revision({ ...next, edit: next.documentEdit }, previous.raw), indexPending: stale, title: next.displayTitle || next.title };

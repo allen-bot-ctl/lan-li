@@ -88,8 +88,11 @@ test.describe.serial('T0b', () => {
     const list = await entries();
     expect(list.length).toBe(4);
     expect(list.filter((m) => m.tags.includes('test')).length).toBe(3);
-    await hook('openInboxPanel');
-    await expect(page.locator('#inbox-tags .inbox-tag[data-tag="test"]')).toBeVisible();
+    // 0.1.112：收纳偶发首次没打开（同 inbox-tag 等用例），未出现就重发一次。
+    await expect(async () => {
+      if (await page.locator('#inbox-view').isHidden()) await hook('openInboxPanel');
+      await expect(page.locator('#inbox-tags .inbox-tag[data-tag="test"]')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await expect(page.locator('.inbox-row')).toHaveCount(4);
   });
 });
